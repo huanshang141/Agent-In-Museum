@@ -1,4 +1,6 @@
-from pymilvus import Collection, CollectionSchema, DataType, FieldSchema, MilvusClient
+import asyncio
+
+from pymilvus import CollectionSchema, DataType, FieldSchema, MilvusClient
 
 from app.config import get_settings
 
@@ -27,12 +29,33 @@ def create_collection_if_not_exists() -> None:
     schema = CollectionSchema(fields=fields, description="Museum documents vector store")
     client.create_collection(collection_name=COLLECTION_NAME, schema=schema)
 
-    collection = Collection(COLLECTION_NAME)
-    index_params = {"metric_type": "COSINE", "index_type": "AUTOINDEX", "params": {}}
-    collection.create_index(field_name="embedding", index_params=index_params)
+    index_params = client.prepare_index_params()
+    index_params.add_index(field_name="embedding", metric_type="COSINE", index_type="AUTOINDEX", params={})
+    client.create_index(collection_name=COLLECTION_NAME, index_params=index_params)
 
 
-async def insert_vectors(
+def _validate_insert_input_lengths(
+    ids: list[str],
+    document_ids: list[str],
+    exhibit_ids: list[str],
+    contents: list[str],
+    embeddings: list[list[float]],
+) -> None:
+    lengths = {
+        "ids": len(ids),
+        "document_ids": len(document_ids),
+        "exhibit_ids": len(exhibit_ids),
+        "contents": len(contents),
+        "embeddings": len(embeddings),
+    }
+    if len(set(lengths.values())) != 1:
+        raise ValueError(
+            "insert_vectors received mismatched list lengths: "
+            + ", ".join(f"{name}={value}" for name, value in lengths.items())
+        )
+
+
+def _insert_vectors_sync(
     ids: list[str],
     document_ids: list[str],
     exhibit_ids: list[str],
@@ -47,7 +70,7 @@ async def insert_vectors(
     client.insert(collection_name=COLLECTION_NAME, data=data)
 
 
-async def search_vectors(query_embedding: list[float], top_k: int = 5, exhibit_id: str | None = None) -> list[dict]:
+def _search_vectors_sync(query_embedding: list[float], top_k: int = 5, exhibit_id: str | None = None) -> list[dict]:
     client = get_milvus_client()
     filter_expr = f'exhibit_id == "{exhibit_id}"' if exhibit_id else None
     results = client.search(
@@ -58,3 +81,18 @@ async def search_vectors(query_embedding: list[float], top_k: int = 5, exhibit_i
         output_fields=["document_id", "exhibit_id", "content"],
     )
     return results[0] if results else []
+
+
+async def insert_vectors(
+    ids: list[str],
+    document_ids: list[str],
+    exhibit_ids: list[str],
+    contents: list[str],
+    embeddings: list[list[float]],
+) -> None:
+    _validate_insert_input_lengths(ids, document_ids, exhibit_ids, contents, embeddings)
+    await asyncio.to_thread(_insert_vectors_sync, ids, document_ids, exhibit_ids, contents, embeddings)
+
+
+async def search_vectors(query_embedding: list[float], top_k: int = 5, exhibit_id: str | None = None) -> list[dict]:
+    return await asyncio.to_thread(_search_vectors_sync, query_embedding, top_k, exhibit_id)
