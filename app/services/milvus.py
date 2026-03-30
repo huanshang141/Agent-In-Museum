@@ -65,7 +65,7 @@ def _insert_vectors_sync(
     client = get_milvus_client()
     data = [
         {"id": i, "document_id": did, "exhibit_id": eid, "content": c, "embedding": e}
-        for i, did, eid, c, e in zip(ids, document_ids, exhibit_ids, contents, embeddings)
+        for i, did, eid, c, e in zip(ids, document_ids, exhibit_ids, contents, embeddings, strict=True)
     ]
     client.insert(collection_name=COLLECTION_NAME, data=data)
 
