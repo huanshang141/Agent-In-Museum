@@ -1,11 +1,17 @@
 import asyncio
+import sys
+from pathlib import Path
 
 from sqlalchemy import select
 
-from app.database import async_session_maker
-from app.models.document import Document
-from app.models.exhibit import Exhibit
-from app.services.rag import index_document
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from app.database import async_session_maker  # noqa: E402
+from app.models.document import Document  # noqa: E402
+from app.models.exhibit import Exhibit  # noqa: E402
+from app.services.rag import index_document  # noqa: E402
 
 SAMPLE_EXHIBITS = [
     {

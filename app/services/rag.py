@@ -2,7 +2,7 @@ import asyncio
 import uuid
 
 from langchain_openai import ChatOpenAI
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -38,6 +38,7 @@ async def index_document(
     db.add(doc)
     await db.commit()
     await db.refresh(doc)
+    doc_id = doc.id
 
     vector_id: str | None = None
     vector_inserted = False
@@ -68,10 +69,8 @@ async def index_document(
             except Exception:
                 pass
 
-        created_doc = await db.get(Document, doc.id)
-        if created_doc is not None:
-            await db.delete(created_doc)
-            await db.commit()
+        await db.execute(delete(Document).where(Document.id == doc_id))
+        await db.commit()
         raise
 
     return doc
