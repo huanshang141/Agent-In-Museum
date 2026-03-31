@@ -1,12 +1,30 @@
 <template>
   <section class="rag-lab-page">
     <h2>RAG实验台</h2>
-    <p>从提问到发起实验，先在问题工作台模拟真实问答流程。</p>
+    <p>从提问到回答全链路验证检索增强策略，并观察关键阶段的命中变化。</p>
     <div class="layout-grid">
       <QuestionWorkbench :templates="RAG_LAB_TEMPLATES" @submit="handleQuestionSubmit" />
 
       <RetrievalTracePanel :trace="currentTrace" />
     </div>
+
+    <section class="result-shell" data-test="run-answer">
+      <div class="result-header">
+        <h3>回答结果</h3>
+        <el-tag v-if="isRunning" type="warning" size="small">运行中</el-tag>
+        <el-tag v-else-if="runResult" type="success" size="small">完成</el-tag>
+      </div>
+
+      <p v-if="runResult" class="answer-text">{{ runResult.answer || '未返回回答内容。' }}</p>
+      <p v-else-if="runDraft" class="answer-text">正在请求回答，请稍候...</p>
+      <p v-else class="answer-text muted">提交问题后将在这里展示最终回答。</p>
+
+      <p v-if="runResult" class="result-meta">延迟: {{ runResult.latency_ms }}ms</p>
+      <p v-if="showTraceFallback" class="trace-fallback" data-test="trace-fallback">
+        Trace unavailable: 调试链路暂不可用，已回退为基础问答结果。
+      </p>
+      <p v-else-if="runResult" class="trace-ok">Trace available: 可在右侧逐阶段查看检索结果。</p>
+    </section>
 
     <section class="history-shell" data-test="run-history">
       <div class="history-header">
@@ -25,7 +43,10 @@
       <ul v-if="runHistory.length > 0" class="history-list">
         <li v-for="run in runHistory" :key="run.id">
           <strong>{{ run.query }}</strong>
-          <span> · {{ run.submitted_at }}</span>
+          <span> · {{ formatTime(run.submitted_at) }}</span>
+          <el-tag v-if="run.status === 'running'" size="small" effect="plain" type="warning">运行中</el-tag>
+          <el-tag v-else-if="run.status === 'failed'" size="small" effect="plain" type="danger">失败</el-tag>
+          <el-tag v-else size="small" effect="plain" type="success">完成</el-tag>
         </li>
       </ul>
       <p v-else class="history-empty">尚无运行记录。</p>
@@ -51,15 +72,32 @@ import QuestionWorkbench from '../components/rag-lab/QuestionWorkbench.vue'
 import RetrievalTracePanel from '../components/rag-lab/RetrievalTracePanel.vue'
 import RunComparisonDrawer from '../components/rag-lab/RunComparisonDrawer.vue'
 import { RAG_LAB_TEMPLATES } from '../config/ragLabTemplates'
-import { EMPTY_TRACE } from '../services/ragLabApi'
+import { EMPTY_TRACE, runRagExperiment } from '../services/ragLabApi'
 
-const latestSubmission = ref(null)
+const runDraft = ref(null)
+const runResult = ref(null)
 const currentTrace = ref(EMPTY_TRACE)
 const runHistory = ref([])
 const comparisonVisible = ref(false)
+const isRunning = computed(() => runDraft.value?.status === 'running')
 
 const comparisonLeftRun = computed(() => runHistory.value[0] ?? null)
 const comparisonRightRun = computed(() => runHistory.value[1] ?? null)
+const showTraceFallback = computed(() => runResult.value?.trace_available === false)
+const latestSubmission = computed(() => {
+  if (!runDraft.value) {
+    return null
+  }
+
+  return {
+    query: runDraft.value.query,
+    templateId: runDraft.value.templateId,
+    answer: runResult.value?.answer ?? `回答预览：${runDraft.value.query}`,
+    latency_ms: runResult.value?.latency_ms ?? 0,
+    submitted_at: runDraft.value.submitted_at,
+    trace_available: runResult.value?.trace_available ?? null
+  }
+})
 
 function hasUsableTrace(payload) {
   return typeof payload?.trace === 'object' && payload.trace !== null
@@ -129,20 +167,32 @@ function normalizePageTrace(trace) {
   }
 }
 
-function buildRunRecord(payload) {
+function hasAnyTraceRows(trace) {
+  return Object.values(trace).some((stageRows) => Array.isArray(stageRows) && stageRows.length > 0)
+}
+
+function formatTime(timestamp) {
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) {
+    return '-'
+  }
+  return date.toLocaleString('zh-CN', { hour12: false })
+}
+
+function buildHistoryRecord(payload) {
   const query = String(payload?.query ?? '').trim()
   const templateId = payload?.templateId ?? null
-  const answer = String(payload?.answer ?? '').trim() || `回答预览：${query}`
-  const latency_ms = typeof payload?.latency_ms === 'number' ? payload.latency_ms : 0
   const submitted_at = new Date().toISOString()
 
   return {
     id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
     query,
     templateId,
-    answer,
-    latency_ms,
-    submitted_at
+    answer: `回答预览：${query}`,
+    latency_ms: 0,
+    submitted_at,
+    status: 'running',
+    trace_available: null
   }
 }
 
@@ -153,18 +203,62 @@ function openComparison() {
   comparisonVisible.value = true
 }
 
-function handleQuestionSubmit(payload) {
-  const runRecord = buildRunRecord(payload)
-  latestSubmission.value = {
-    ...payload,
-    answer: runRecord.answer,
-    latency_ms: runRecord.latency_ms,
-    submitted_at: runRecord.submitted_at
+function replaceHistoryRecord(id, patch) {
+  runHistory.value = runHistory.value.map((item) => (item.id === id ? { ...item, ...patch } : item))
+}
+
+async function handleQuestionSubmit(payload) {
+  const runRecord = buildHistoryRecord(payload)
+  runDraft.value = {
+    id: runRecord.id,
+    query: runRecord.query,
+    templateId: runRecord.templateId,
+    submitted_at: runRecord.submitted_at,
+    status: 'running'
   }
+  runResult.value = null
   runHistory.value = [runRecord, ...runHistory.value].slice(0, 20)
-  currentTrace.value = hasUsableTrace(payload)
-    ? normalizePageTrace(payload.trace)
-    : buildPreviewTrace(payload?.query)
+  currentTrace.value = hasUsableTrace(payload) ? normalizePageTrace(payload.trace) : buildPreviewTrace(payload?.query)
+
+  try {
+    const experimentResult = await runRagExperiment({
+      query: runRecord.query,
+      templateId: runRecord.templateId
+    })
+    const normalizedTrace = normalizePageTrace(experimentResult?.trace)
+    const traceAvailable = hasAnyTraceRows(normalizedTrace)
+
+    runResult.value = {
+      answer: String(experimentResult?.answer ?? '').trim(),
+      latency_ms: typeof experimentResult?.latency_ms === 'number' ? experimentResult.latency_ms : 0,
+      trace: normalizedTrace,
+      trace_available: traceAvailable
+    }
+
+    currentTrace.value = traceAvailable ? normalizedTrace : EMPTY_TRACE
+    replaceHistoryRecord(runRecord.id, {
+      answer: runResult.value.answer,
+      latency_ms: runResult.value.latency_ms,
+      status: 'success',
+      trace_available: traceAvailable
+    })
+    runDraft.value = { ...runDraft.value, status: 'success' }
+  } catch (error) {
+    runResult.value = {
+      answer: '请求失败，请检查后端服务状态或接口地址。',
+      latency_ms: 0,
+      trace: EMPTY_TRACE,
+      trace_available: false
+    }
+    currentTrace.value = EMPTY_TRACE
+    replaceHistoryRecord(runRecord.id, {
+      answer: runResult.value.answer,
+      latency_ms: 0,
+      status: 'failed',
+      trace_available: false
+    })
+    runDraft.value = { ...runDraft.value, status: 'failed' }
+  }
 }
 </script>
 
@@ -191,6 +285,57 @@ p {
   margin-top: 16px;
   display: grid;
   gap: 16px;
+}
+
+.result-shell {
+  margin-top: 16px;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+  padding: 12px;
+}
+
+.result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.result-header h3 {
+  margin: 0;
+  color: #1e3a8a;
+  font-size: 14px;
+}
+
+.answer-text {
+  margin-top: 10px;
+  color: #1f2937;
+  line-height: 1.6;
+}
+
+.answer-text.muted {
+  color: #6b7280;
+}
+
+.result-meta {
+  margin-top: 8px;
+  color: #334155;
+  font-size: 13px;
+}
+
+.trace-fallback,
+.trace-ok {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.trace-fallback {
+  color: #92400e;
+}
+
+.trace-ok {
+  color: #166534;
 }
 
 .submission-shell {
@@ -229,6 +374,10 @@ p {
 }
 
 .history-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   line-height: 1.6;
 }
 
@@ -256,6 +405,22 @@ p {
   .layout-grid {
     grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.1fr);
     align-items: start;
+  }
+}
+
+@media (max-width: 768px) {
+  .rag-lab-page {
+    padding: 12px;
+  }
+
+  .history-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .result-header {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 </style>

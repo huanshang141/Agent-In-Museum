@@ -33,8 +33,12 @@ request.interceptors.response.use(
     return response.data
   },
   (error) => {
+    const status = error?.response?.status
     const message = error.response?.data?.detail || error.message || '请求失败'
-    if (!error.config?.suppressErrorToast) {
+    const isRagTraceEndpointUnavailable =
+      Boolean(error.config?.ragLabSilentOnNotFound) && (status === 404 || status === 405)
+
+    if (!error.config?.suppressErrorToast && !isRagTraceEndpointUnavailable) {
       ElMessage.error(message)
     }
     return Promise.reject(error)
