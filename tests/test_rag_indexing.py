@@ -43,12 +43,22 @@ async def test_index_document_writes_l1_l2_and_l3_vectors(monkeypatch, db_sessio
 
     result = await db_session.execute(select(Document).where(Document.exhibit_id == exhibit.id))
     docs = result.scalars().all()
+    l1_doc_ids = {str(doc.id) for doc in docs if doc.level == 1}
+    l2_doc_ids = {str(doc.id) for doc in docs if doc.level == 2}
 
     assert any(doc.level == 1 for doc in docs)
     assert any(doc.level == 2 for doc in docs)
     assert vector_calls
-    assert len(vector_calls[0]["document_ids"]) > 1
-    assert all(doc_id for doc_id in vector_calls[0]["document_ids"])
+    all_insert_document_ids = [
+        document_id
+        for vector_call in vector_calls
+        for document_id in vector_call["document_ids"]
+    ]
+
+    assert len(all_insert_document_ids) > 1
+    assert all(doc_id for doc_id in all_insert_document_ids)
+    assert set(all_insert_document_ids).issubset(l2_doc_ids)
+    assert set(all_insert_document_ids).isdisjoint(l1_doc_ids)
 
 
 @pytest.mark.asyncio
