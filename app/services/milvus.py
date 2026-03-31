@@ -7,8 +7,11 @@ from app.config import get_settings
 settings = get_settings()
 
 COLLECTION_NAME = "museai_documents"
-# Ollama qwen3-embedding:8b 模型返回 4096 维
-VECTOR_DIMENSION = 4096
+
+
+def get_vector_dimension() -> int:
+    """动态获取向量维度配置"""
+    return settings.embedding_vector_dimension
 
 
 def get_milvus_client() -> MilvusClient:
@@ -28,7 +31,7 @@ def create_collection_if_not_exists() -> None:
         FieldSchema(name="document_id", dtype=DataType.VARCHAR, max_length=255),
         FieldSchema(name="exhibit_id", dtype=DataType.VARCHAR, max_length=255),
         FieldSchema(name="content", dtype=DataType.VARCHAR, max_length=65535),
-        FieldSchema(name="embedding", dtype=DataType.FLOAT_VECTOR, dim=VECTOR_DIMENSION),
+        FieldSchema(name="embedding", dtype=DataType.FLOAT_VECTOR, dim=get_vector_dimension()),
     ]
     schema = CollectionSchema(fields=fields, description="Museum documents vector store")
     client.create_collection(collection_name=COLLECTION_NAME, schema=schema)
