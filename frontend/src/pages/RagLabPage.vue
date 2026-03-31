@@ -25,6 +25,62 @@ import { EMPTY_TRACE } from '../services/ragLabApi'
 const latestSubmission = ref(null)
 const currentTrace = ref(EMPTY_TRACE)
 
+function hasUsableTrace(payload) {
+  return typeof payload?.trace === 'object' && payload.trace !== null
+}
+
+function buildPreviewTrace(query) {
+  const normalizedQuery = String(query ?? '').trim()
+  if (!normalizedQuery) {
+    return EMPTY_TRACE
+  }
+
+  const keyword = normalizedQuery.replace(/\s+/g, ' ').slice(0, 24)
+
+  return {
+    dense: [
+      {
+        rank: 1,
+        document_id: 'preview-dense-1',
+        score: 0.782,
+        content: `语义召回预览：${keyword}`
+      }
+    ],
+    sparse: [
+      {
+        rank: 1,
+        document_id: 'preview-sparse-1',
+        score: 0.641,
+        content: `关键词召回预览：${keyword}`
+      }
+    ],
+    rrf: [
+      {
+        rank: 1,
+        document_id: 'preview-rrf-1',
+        score: 0.711,
+        content: 'RRF融合后的候选文档'
+      }
+    ],
+    rerank: [
+      {
+        rank: 1,
+        document_id: 'preview-rerank-1',
+        score: 0.903,
+        content: '重排后Top文档'
+      }
+    ],
+    final_context: [
+      {
+        rank: 1,
+        document_id: 'preview-final-1',
+        score: 1,
+        content: '最终上下文片段（预览）'
+      }
+    ]
+  }
+}
+
 function normalizePageTrace(trace) {
   const stage = trace ?? {}
   const asArray = (value) => (Array.isArray(value) ? value : [])
@@ -39,7 +95,9 @@ function normalizePageTrace(trace) {
 
 function handleQuestionSubmit(payload) {
   latestSubmission.value = payload
-  currentTrace.value = normalizePageTrace(payload?.trace)
+  currentTrace.value = hasUsableTrace(payload)
+    ? normalizePageTrace(payload.trace)
+    : buildPreviewTrace(payload?.query)
 }
 </script>
 
