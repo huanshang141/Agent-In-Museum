@@ -1,29 +1,103 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RagLabPage from '../pages/RagLabPage.vue'
 import QuestionWorkbench from '../components/rag-lab/QuestionWorkbench.vue'
+import { runRagExperiment } from '../services/ragLabApi'
+
+vi.mock('../services/ragLabApi', () => ({
+  EMPTY_TRACE: {
+    dense: [],
+    sparse: [],
+    rrf: [],
+    rerank: [],
+    final_context: []
+  },
+  runRagExperiment: vi.fn()
+}))
+
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+
+  return {
+    promise,
+    resolve,
+    reject
+  }
+}
+
+async function flushUi(wrapper) {
+  await Promise.resolve()
+  await wrapper.vm.$nextTick()
+}
 
 describe('RagLabPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
   it('captures and renders latest submitted payload from workbench', async () => {
+    runRagExperiment.mockResolvedValue({
+      answer: '四羊方尊是商代晚期青铜礼器。',
+      latency_ms: 320,
+      trace: {
+        dense: [{ document_id: 'dense-1', score: 0.92, content: 'dense hit' }],
+        sparse: [],
+        rrf: [],
+        rerank: [],
+        final_context: []
+      }
+    })
+
     const wrapper = mount(RagLabPage)
 
     await wrapper.get('textarea').setValue('  四羊方尊有什么历史价值？  ')
     await wrapper.get('[data-test="submit-btn"]').trigger('click')
+    await flushUi(wrapper)
 
     expect(wrapper.get('[data-test="latest-submission"]').text()).toContain('四羊方尊有什么历史价值？')
     expect(wrapper.get('[data-test="latest-submission"]').text()).toContain('templateId')
   })
 
   it('shows preview trace stage data after normal submit flow', async () => {
+    runRagExperiment.mockResolvedValue({
+      answer: '青铜器纹饰兼具礼制与图腾象征。',
+      latency_ms: 280,
+      trace: {
+        dense: [{ document_id: 'dense-2', score: 0.91, content: 'dense hit 2' }],
+        sparse: [],
+        rrf: [],
+        rerank: [],
+        final_context: []
+      }
+    })
+
     const wrapper = mount(RagLabPage)
 
     await wrapper.get('textarea').setValue('青铜器纹饰有哪些象征意义？')
     await wrapper.get('[data-test="submit-btn"]').trigger('click')
+    await flushUi(wrapper)
 
-    expect(wrapper.get('[data-test="active-stage-meta"]').text()).toContain('preview-dense-1')
+    expect(wrapper.get('[data-test="active-stage-meta"]').text()).toContain('dense-2')
   })
 
   it('prefers provided trace over preview trace', async () => {
+    runRagExperiment.mockResolvedValue({
+      answer: '使用了服务端结果',
+      latency_ms: 240,
+      trace: {
+        dense: [{ document_id: 'real-dense-service', score: 0.95, content: 'real dense' }],
+        sparse: [],
+        rrf: [],
+        rerank: [],
+        final_context: []
+      }
+    })
+
     const wrapper = mount(RagLabPage)
 
     wrapper.findComponent(QuestionWorkbench).vm.$emit('submit', {
@@ -39,8 +113,86 @@ describe('RagLabPage', () => {
     })
 
     await wrapper.vm.$nextTick()
+    await flushUi(wrapper)
 
-    expect(wrapper.get('[data-test="active-stage-meta"]').text()).toContain('real-dense-1')
+    expect(wrapper.get('[data-test="active-stage-meta"]').text()).toContain('real-dense-service')
     expect(wrapper.text()).not.toContain('preview-dense-1')
+  })
+
+  it('does not allow stale success response to overwrite newer submission', async () => {
+    const first = deferred()
+    const second = deferred()
+    runRagExperiment.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise)
+
+    const wrapper = mount(RagLabPage)
+
+    await wrapper.get('textarea').setValue('第一个问题')
+    await wrapper.get('[data-test="submit-btn"]').trigger('click')
+
+    await wrapper.get('textarea').setValue('第二个问题')
+    await wrapper.get('[data-test="submit-btn"]').trigger('click')
+
+    second.resolve({
+      answer: '第二次回答',
+      latency_ms: 150,
+      trace: {
+        dense: [{ document_id: 'second-dense', score: 0.89, content: 'second hit' }],
+        sparse: [],
+        rrf: [],
+        rerank: [],
+        final_context: []
+      }
+    })
+    await flushUi(wrapper)
+
+    first.resolve({
+      answer: '第一次回答（过期）',
+      latency_ms: 500,
+      trace: {
+        dense: [{ document_id: 'first-dense', score: 0.77, content: 'first hit' }],
+        sparse: [],
+        rrf: [],
+        rerank: [],
+        final_context: []
+      }
+    })
+    await flushUi(wrapper)
+
+    expect(wrapper.get('[data-test="run-answer"]').text()).toContain('第二次回答')
+    expect(wrapper.get('[data-test="run-answer"]').text()).not.toContain('第一次回答（过期）')
+  })
+
+  it('does not apply stale failure status to active run', async () => {
+    const first = deferred()
+    const second = deferred()
+    runRagExperiment.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise)
+
+    const wrapper = mount(RagLabPage)
+
+    await wrapper.get('textarea').setValue('先发请求')
+    await wrapper.get('[data-test="submit-btn"]').trigger('click')
+
+    await wrapper.get('textarea').setValue('后发请求')
+    await wrapper.get('[data-test="submit-btn"]').trigger('click')
+
+    second.resolve({
+      answer: '后发请求成功',
+      latency_ms: 120,
+      trace: {
+        dense: [{ document_id: 'latest-dense', score: 0.95, content: 'latest hit' }],
+        sparse: [],
+        rrf: [],
+        rerank: [],
+        final_context: []
+      }
+    })
+    await flushUi(wrapper)
+
+    first.reject(new Error('stale failure'))
+    await flushUi(wrapper)
+
+    expect(wrapper.get('[data-test="run-answer"]').text()).toContain('后发请求成功')
+    expect(wrapper.get('[data-test="run-answer"]').text()).toContain('完成')
+    expect(wrapper.get('[data-test="run-answer"]').text()).not.toContain('请求失败')
   })
 })
