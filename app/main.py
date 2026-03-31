@@ -1,3 +1,5 @@
+import asyncio
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -6,10 +8,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.router import api_router
 from app.services.milvus import create_collection_if_not_exists
 
+DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://localhost:5173"
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    create_collection_if_not_exists()
+    try:
+        await asyncio.to_thread(create_collection_if_not_exists)
+    except Exception as exc:
+        raise RuntimeError("Milvus bootstrap failed during startup") from exc
     yield
 
 
@@ -22,7 +29,11 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        origin.strip()
+        for origin in os.getenv("CORS_ALLOW_ORIGINS", DEFAULT_CORS_ORIGINS).split(",")
+        if origin.strip()
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

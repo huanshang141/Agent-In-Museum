@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 
-from app.api.v1 import auth, chat, exhibits
+import app.api.v1.auth as auth
+import app.api.v1.chat as chat
+import app.api.v1.exhibits as exhibits
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
