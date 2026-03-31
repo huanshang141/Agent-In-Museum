@@ -57,21 +57,60 @@ describe('runRagExperiment', () => {
     const payload = { session_id: 's1', message: 'hello' }
     const result = await runRagExperiment(payload)
 
-    expect(request).toHaveBeenCalledWith({ method: 'POST', url: '/api/v1/chat/ask-debug', data: payload })
+    expect(request).toHaveBeenCalledWith({
+      method: 'POST',
+      url: '/api/v1/chat/ask-debug',
+      data: payload,
+      suppressErrorToast: true
+    })
     expect(result.answer).toBe('debug answer')
   })
 
-  it('falls back to ask endpoint and normalizes missing trace', async () => {
+  it('falls back to ask endpoint on 404 and normalizes missing trace', async () => {
     vi.mocked(request)
-      .mockRejectedValueOnce(new Error('404'))
+      .mockRejectedValueOnce({ response: { status: 404 } })
       .mockResolvedValueOnce({ answer: 'fallback answer' })
 
     const payload = { session_id: 's1', message: 'hello' }
     const result = await runRagExperiment(payload)
 
-    expect(request).toHaveBeenNthCalledWith(1, { method: 'POST', url: '/api/v1/chat/ask-debug', data: payload })
+    expect(request).toHaveBeenNthCalledWith(1, {
+      method: 'POST',
+      url: '/api/v1/chat/ask-debug',
+      data: payload,
+      suppressErrorToast: true
+    })
     expect(request).toHaveBeenNthCalledWith(2, { method: 'POST', url: '/api/v1/chat/ask', data: payload })
     expect(result.trace).toEqual(EMPTY_TRACE)
+  })
+
+  it('falls back to ask endpoint on 405', async () => {
+    vi.mocked(request)
+      .mockRejectedValueOnce({ response: { status: 405 } })
+      .mockResolvedValueOnce({ answer: 'fallback answer' })
+
+    const payload = { session_id: 's1', message: 'hello' }
+    const result = await runRagExperiment(payload)
+
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenNthCalledWith(2, { method: 'POST', url: '/api/v1/chat/ask', data: payload })
+    expect(result.answer).toBe('fallback answer')
+  })
+
+  it('rethrows non-fallback errors from debug endpoint', async () => {
+    const error = { response: { status: 500 } }
+    vi.mocked(request).mockRejectedValueOnce(error)
+
+    const payload = { session_id: 's1', message: 'hello' }
+
+    await expect(runRagExperiment(payload)).rejects.toBe(error)
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith({
+      method: 'POST',
+      url: '/api/v1/chat/ask-debug',
+      data: payload,
+      suppressErrorToast: true
+    })
   })
 })
 

@@ -34,7 +34,9 @@ request.interceptors.response.use(
   },
   (error) => {
     const message = error.response?.data?.detail || error.message || '请求失败'
-    ElMessage.error(message)
+    if (!error.config?.suppressErrorToast) {
+      ElMessage.error(message)
+    }
     return Promise.reject(error)
   }
 )
