@@ -1,11 +1,18 @@
 <template>
   <section class="rag-lab-page">
     <h2>RAG实验台</h2>
-    <p>Task 3 页面骨架已就绪。</p>
+    <p>从提问到发起实验，先在问题工作台模拟真实问答流程。</p>
+    <QuestionWorkbench :templates="RAG_LAB_TEMPLATES" @submit="handleQuestionSubmit" />
   </section>
 </template>
 
 <script setup>
+import QuestionWorkbench from '../components/rag-lab/QuestionWorkbench.vue'
+import { RAG_LAB_TEMPLATES } from '../config/ragLabTemplates'
+
+function handleQuestionSubmit(payload) {
+  return payload
+}
 </script>
 
 <style scoped>
