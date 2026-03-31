@@ -258,6 +258,13 @@ async def retrieve_context_with_trace(
     documents = result.scalars().all()
     doc_map = {str(d.id): d for d in documents}
 
+    parent_ids = {doc.parent_id for doc in documents if doc.parent_id is not None}
+    parent_map: dict[str, Document] = {}
+    if parent_ids:
+        parent_result = await db.execute(select(Document).where(Document.id.in_(parent_ids)))
+        parents = parent_result.scalars().all()
+        parent_map = {str(parent.id): parent for parent in parents}
+
     contexts = []
     final_context = []
     for index, doc_id in enumerate(ordered_document_ids, start=1):
@@ -274,6 +281,19 @@ async def retrieve_context_with_trace(
                 "content": doc.content,
             }
         )
+        if doc.parent_id:
+            parent = parent_map.get(str(doc.parent_id))
+            if parent and parent.content not in contexts:
+                contexts.append(parent.content)
+                final_context.append(
+                    {
+                        "document_id": str(parent.id),
+                        "rank": len(final_context) + 1,
+                        "score": 1.0,
+                        "source": "context_parent",
+                        "content": parent.content,
+                    }
+                )
 
     trace["final_context"] = final_context
     return contexts, trace

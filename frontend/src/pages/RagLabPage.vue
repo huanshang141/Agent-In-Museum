@@ -228,7 +228,7 @@ async function handleQuestionSubmit(payload) {
       session_id: chatSessionId.value,
       message: runRecord.query
     })
-    chatSessionId.value = experimentResult?.session_id ?? chatSessionId.value
+    const nextSessionId = experimentResult?.session_id ?? chatSessionId.value
     const normalizedTrace = normalizePageTrace(experimentResult?.trace)
     const traceAvailable = hasAnyTraceRows(normalizedTrace)
     const nextRunResult = {
@@ -248,6 +248,8 @@ async function handleQuestionSubmit(payload) {
     if (activeRequestId.value !== runRecord.id) {
       return
     }
+
+    chatSessionId.value = nextSessionId
 
     runResult.value = nextRunResult
 
