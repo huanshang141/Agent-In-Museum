@@ -1,5 +1,4 @@
-from langchain_community.embeddings import OllamaEmbeddings
-from langchain_openai import OpenAIEmbeddings
+from typing import Protocol
 
 from app.config import get_settings
 from app.providers.factory import build_embedding_client
@@ -7,7 +6,13 @@ from app.providers.factory import build_embedding_client
 _embeddings = None
 
 
-def get_embeddings() -> OpenAIEmbeddings | OllamaEmbeddings:
+class EmbeddingClient(Protocol):
+    async def aembed_documents(self, texts: list[str]) -> list[list[float]]: ...
+
+    async def aembed_query(self, query: str) -> list[float]: ...
+
+
+def get_embeddings() -> EmbeddingClient:
     global _embeddings
     if _embeddings is None:
         _embeddings = build_embedding_client(get_settings())

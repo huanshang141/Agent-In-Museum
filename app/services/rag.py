@@ -1,7 +1,7 @@
 import asyncio
 import uuid
+from typing import Any, Protocol
 
-from langchain_openai import ChatOpenAI
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +21,15 @@ def _delete_vector_by_id_sync(vector_id: str) -> None:
     client.delete(collection_name=COLLECTION_NAME, ids=[vector_id])
 
 
-def get_llm() -> ChatOpenAI:
+class LLMResponseLike(Protocol):
+    content: Any
+
+
+class LLMClient(Protocol):
+    async def ainvoke(self, prompt: str) -> LLMResponseLike: ...
+
+
+def get_llm() -> LLMClient:
     global _llm
     if _llm is None:
         _llm = build_llm_client(settings)

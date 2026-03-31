@@ -81,3 +81,29 @@ def test_build_embedding_client_invalid_provider_raises():
     )
     with pytest.raises(ValueError, match="Unsupported embedding provider"):
         build_embedding_client(settings)
+
+
+@pytest.mark.asyncio
+async def test_get_embeddings_builds_via_factory(monkeypatch):
+    import app.services.embedding as embedding_module
+
+    class DummyEmbeddings:
+        async def aembed_documents(self, _texts):
+            return [[0.1, 0.2]]
+
+        async def aembed_query(self, _query):
+            return [0.1, 0.2]
+
+    called = {"factory": False}
+
+    def fake_build_embedding_client(_settings):
+        called["factory"] = True
+        return DummyEmbeddings()
+
+    monkeypatch.setattr(embedding_module, "_embeddings", None)
+    monkeypatch.setattr("app.services.embedding.build_embedding_client", fake_build_embedding_client)
+
+    embeddings = embedding_module.get_embeddings()
+
+    assert called["factory"] is True
+    assert await embeddings.aembed_query("query") == [0.1, 0.2]
