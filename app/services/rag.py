@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 from langchain_openai import ChatOpenAI
@@ -7,11 +8,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models.document import Document
 from app.services.embedding import embed_query
-from app.services.milvus import insert_vectors, search_vectors
+from app.services.milvus import COLLECTION_NAME, get_milvus_client, insert_vectors, search_vectors
 
 settings = get_settings()
 
 _llm = None
+
+
+def _delete_vector_by_id_sync(vector_id: str) -> None:
+    client = get_milvus_client()
+    client.delete(collection_name=COLLECTION_NAME, ids=[vector_id])
 
 
 def get_llm() -> ChatOpenAI:
@@ -33,6 +39,8 @@ async def index_document(
     await db.commit()
     await db.refresh(doc)
 
+    vector_id: str | None = None
+    vector_inserted = False
     try:
         from app.services.embedding import embed_texts
 
@@ -46,12 +54,20 @@ async def index_document(
             contents=[content],
             embeddings=embeddings,
         )
+        vector_inserted = True
 
         doc.vector_id = vector_id
         await db.commit()
         await db.refresh(doc)
     except Exception:
         await db.rollback()
+
+        if vector_inserted and vector_id is not None:
+            try:
+                await asyncio.to_thread(_delete_vector_by_id_sync, vector_id)
+            except Exception:
+                pass
+
         created_doc = await db.get(Document, doc.id)
         if created_doc is not None:
             await db.delete(created_doc)
