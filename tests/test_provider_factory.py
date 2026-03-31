@@ -16,6 +16,28 @@ def test_build_llm_client_openai_compatible_uses_config():
     assert client.model_name == "gpt-test"
 
 
+def test_build_llm_client_invalid_provider_raises():
+    settings = SimpleNamespace(
+        llm_provider="invalid",
+        llm_base_url="https://example.com/v1",
+        llm_api_key="test-key",
+        llm_model="gpt-test",
+    )
+    with pytest.raises(ValueError, match="Unsupported llm provider"):
+        build_llm_client(settings)
+
+
+def test_build_llm_client_missing_api_key_raises():
+    settings = SimpleNamespace(
+        llm_provider="openai_compatible",
+        llm_base_url="https://example.com/v1",
+        llm_api_key="",
+        llm_model="gpt-test",
+    )
+    with pytest.raises(ValueError, match="llm_api_key"):
+        build_llm_client(settings)
+
+
 def test_build_embedding_client_openai_provider():
     settings = SimpleNamespace(
         embedding_provider="openai",
