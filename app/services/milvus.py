@@ -7,7 +7,8 @@ from app.config import get_settings
 settings = get_settings()
 
 COLLECTION_NAME = "museai_documents"
-VECTOR_DIMENSION = 1536
+# Ollama qwen3-embedding:8b 模型返回 4096 维
+VECTOR_DIMENSION = 4096
 
 
 def get_milvus_client() -> MilvusClient:
@@ -75,6 +76,8 @@ def _insert_vectors_sync(
 
 def _search_vectors_sync(query_embedding: list[float], top_k: int = 5, exhibit_id: str | None = None) -> list[dict]:
     client = get_milvus_client()
+    # 确保集合已加载到内存
+    client.load_collection(COLLECTION_NAME)
     filter_expr = f'exhibit_id == "{exhibit_id}"' if exhibit_id else None
     results = client.search(
         collection_name=COLLECTION_NAME,
