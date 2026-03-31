@@ -3,7 +3,7 @@ from sqlalchemy import select
 
 from app.models.document import Document
 from app.models.exhibit import Exhibit
-from app.services.rag import generate_answer, retrieve_context
+from app.services.rag import generate_answer, retrieve_context, retrieve_context_with_trace
 from app.services.retrieval_types import RetrievalCandidate
 
 
@@ -95,3 +95,36 @@ async def test_retrieve_context_uses_hybrid_candidates(monkeypatch, db_session):
     # ensure DB still queryable in test transaction
     result = await db_session.execute(select(Document).where(Document.exhibit_id == exhibit.id))
     assert result.scalars().all()
+
+
+@pytest.mark.asyncio
+async def test_retrieve_context_with_trace_includes_parent_context(monkeypatch, db_session):
+    exhibit = Exhibit(name="曾侯乙编钟", hall="青铜馆", description="展品")
+    db_session.add(exhibit)
+    await db_session.commit()
+    await db_session.refresh(exhibit)
+
+    parent = Document(exhibit_id=exhibit.id, level=1, parent_id=None, content="编钟体现先秦礼乐制度。")
+    db_session.add(parent)
+    await db_session.flush()
+
+    child = Document(exhibit_id=exhibit.id, level=2, parent_id=parent.id, content="曾侯乙编钟可演奏完整音阶。")
+    db_session.add(child)
+    await db_session.commit()
+    await db_session.refresh(child)
+
+    async def fake_retrieve_candidates_with_trace(db, query: str, exhibit_id, reranker=None):
+        del db, query, exhibit_id, reranker
+        return (
+            [RetrievalCandidate(document_id=str(child.id), source="rrf", rank=1, score=0.9)],
+            {"dense": [], "sparse": [], "rrf": [], "rerank": [], "final_context": []},
+        )
+
+    monkeypatch.setattr("app.services.rag.retrieve_candidates_with_trace", fake_retrieve_candidates_with_trace)
+
+    contexts, trace = await retrieve_context_with_trace(db=db_session, query="请介绍曾侯乙编钟", exhibit_id=exhibit.id)
+
+    assert child.content in contexts
+    assert parent.content in contexts
+    assert contexts.count(parent.content) == 1
+    assert [row["document_id"] for row in trace["final_context"]] == [str(child.id), str(parent.id)]

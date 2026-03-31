@@ -265,4 +265,55 @@ describe('RagLabPage', () => {
       message: '第二次提问'
     })
   })
+
+  it('does not let stale response override active chat session id', async () => {
+    const first = deferred()
+    const second = deferred()
+    runRagExperiment.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise)
+
+    const wrapper = mount(RagLabPage)
+
+    await wrapper.get('textarea').setValue('第一次提问')
+    await wrapper.get('[data-test="submit-btn"]').trigger('click')
+
+    await wrapper.get('textarea').setValue('第二次提问')
+    await wrapper.get('[data-test="submit-btn"]').trigger('click')
+
+    second.resolve({
+      session_id: 'session-new',
+      answer: '第二次回答',
+      latency_ms: 120,
+      trace: {
+        dense: [],
+        sparse: [],
+        rrf: [],
+        rerank: [],
+        final_context: []
+      }
+    })
+    await flushUi(wrapper)
+
+    first.resolve({
+      session_id: 'session-old',
+      answer: '第一次回答（过期）',
+      latency_ms: 520,
+      trace: {
+        dense: [],
+        sparse: [],
+        rrf: [],
+        rerank: [],
+        final_context: []
+      }
+    })
+    await flushUi(wrapper)
+
+    await wrapper.get('textarea').setValue('第三次提问')
+    await wrapper.get('[data-test="submit-btn"]').trigger('click')
+    await flushUi(wrapper)
+
+    expect(runRagExperiment).toHaveBeenNthCalledWith(3, {
+      session_id: 'session-new',
+      message: '第三次提问'
+    })
+  })
 })

@@ -5,6 +5,9 @@ import hashlib
 import logging
 import time
 from typing import Any
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.services.dense_retrieval import dense_retrieve
@@ -58,9 +61,9 @@ def _as_sparse_candidates(hits: list[Any]) -> list[RetrievalCandidate]:
 
 
 async def retrieve_candidates(
-    db,
+    db: AsyncSession,
     query: str,
-    exhibit_id,
+    exhibit_id: UUID | None,
     reranker: Reranker | None = None,
 ) -> list[RetrievalCandidate]:
     total_start = time.perf_counter()
@@ -159,9 +162,9 @@ def build_retrieval_trace(
 
 
 async def retrieve_candidates_with_trace(
-    db,
+    db: AsyncSession,
     query: str,
-    exhibit_id,
+    exhibit_id: UUID | None,
     reranker: Reranker | None = None,
 ) -> tuple[list[RetrievalCandidate], dict[str, list[dict[str, Any]]]]:
     dense_task = dense_retrieve(
