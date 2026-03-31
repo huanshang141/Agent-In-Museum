@@ -33,22 +33,30 @@ async def index_document(
     await db.commit()
     await db.refresh(doc)
 
-    from app.services.embedding import embed_texts
+    try:
+        from app.services.embedding import embed_texts
 
-    embeddings = await embed_texts([content])
-    vector_id = str(uuid.uuid4())
+        embeddings = await embed_texts([content])
+        vector_id = str(uuid.uuid4())
 
-    await insert_vectors(
-        ids=[vector_id],
-        document_ids=[str(doc.id)],
-        exhibit_ids=[str(exhibit_id)],
-        contents=[content],
-        embeddings=embeddings,
-    )
+        await insert_vectors(
+            ids=[vector_id],
+            document_ids=[str(doc.id)],
+            exhibit_ids=[str(exhibit_id)],
+            contents=[content],
+            embeddings=embeddings,
+        )
 
-    doc.vector_id = vector_id
-    await db.commit()
-    await db.refresh(doc)
+        doc.vector_id = vector_id
+        await db.commit()
+        await db.refresh(doc)
+    except Exception:
+        await db.rollback()
+        created_doc = await db.get(Document, doc.id)
+        if created_doc is not None:
+            await db.delete(created_doc)
+            await db.commit()
+        raise
 
     return doc
 
@@ -65,20 +73,37 @@ async def retrieve_context(
     if not results:
         return []
 
-    document_ids = [r["entity"]["document_id"] for r in results]
-    result = await db.execute(select(Document).where(Document.id.in_(document_ids)))
+    ordered_document_ids: list[str] = []
+    for r in results:
+        entity = r.get("entity") if isinstance(r, dict) else None
+        raw_document_id = entity.get("document_id") if isinstance(entity, dict) else None
+        try:
+            ordered_document_ids.append(str(uuid.UUID(str(raw_document_id))))
+        except (TypeError, ValueError, AttributeError):
+            continue
+
+    if not ordered_document_ids:
+        return []
+
+    unique_document_ids = {uuid.UUID(doc_id) for doc_id in ordered_document_ids}
+    result = await db.execute(select(Document).where(Document.id.in_(unique_document_ids)))
     documents = result.scalars().all()
     doc_map = {str(d.id): d for d in documents}
 
+    parent_ids = {doc.parent_id for doc in documents if doc.parent_id is not None}
+    parent_map: dict[str, Document] = {}
+    if parent_ids:
+        parent_result = await db.execute(select(Document).where(Document.id.in_(parent_ids)))
+        parents = parent_result.scalars().all()
+        parent_map = {str(parent.id): parent for parent in parents}
+
     contexts = []
-    for r in results:
-        doc_id = r["entity"]["document_id"]
+    for doc_id in ordered_document_ids:
         if doc_id in doc_map:
             doc = doc_map[doc_id]
             contexts.append(doc.content)
             if doc.parent_id:
-                parent_result = await db.execute(select(Document).where(Document.id == doc.parent_id))
-                parent = parent_result.scalar_one_or_none()
+                parent = parent_map.get(str(doc.parent_id))
                 if parent and parent.content not in contexts:
                     contexts.append(parent.content)
 
@@ -99,4 +124,8 @@ async def generate_answer(query: str, contexts: list[str]) -> str:
 请用专业、友好、易懂的方式回答："""
 
     response = await llm.ainvoke(prompt)
-    return response.content
+    if isinstance(response.content, str):
+        return response.content
+    if response.content is None:
+        return ""
+    return str(response.content)
