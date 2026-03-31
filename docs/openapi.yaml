@@ -1,0 +1,563 @@
+openapi: 3.0.0
+info:
+  title: MuseAI - Museum AI Guide System API
+  description: |
+    AI-powered museum digital curation and guide system backend API.
+    
+    ## Authentication
+    This API uses Bearer token authentication. Obtain a token by calling `/auth/login` endpoint.
+    
+    ## Base URL
+    - Development: `http://localhost:8000`
+    - Production: As configured
+    
+  version: 0.1.0
+  contact:
+    name: MuseAI Team
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Development server
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags:
+        - System
+      summary: Health check
+      description: Check if the API service is running
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+
+  /auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register new user
+      description: Create a new user account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: Username or email already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: User login
+      description: Authenticate user and get access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserLogin'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+
+  /exhibits/:
+    get:
+      tags:
+        - Exhibits
+      summary: List exhibits
+      description: Get a paginated list of all exhibits
+      security: []
+      parameters:
+        - name: skip
+          in: query
+          description: Number of records to skip
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          description: Maximum number of records to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        '200':
+          description: List of exhibits
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExhibitResponse'
+    
+    post:
+      tags:
+        - Exhibits
+      summary: Create exhibit
+      description: Create a new exhibit (requires authentication)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExhibitCreate'
+      responses:
+        '201':
+          description: Exhibit created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExhibitResponse'
+        '400':
+          description: Invalid exhibit data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+
+  /exhibits/{exhibit_id}:
+    get:
+      tags:
+        - Exhibits
+      summary: Get exhibit details
+      description: Get detailed information about a specific exhibit
+      security: []
+      parameters:
+        - name: exhibit_id
+          in: path
+          required: true
+          description: UUID of the exhibit
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Exhibit details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExhibitResponse'
+        '404':
+          description: Exhibit not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+
+  /chat/sessions:
+    get:
+      tags:
+        - Chat
+      summary: List chat sessions
+      description: Get all chat sessions for the current user
+      responses:
+        '200':
+          description: List of chat sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChatSessionResponse'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+    
+    post:
+      tags:
+        - Chat
+      summary: Create chat session
+      description: Create a new chat session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatSessionCreate'
+      responses:
+        '201':
+          description: Session created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSessionResponse'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '404':
+          description: Exhibit not found (if exhibit_id provided)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+
+  /chat/sessions/{session_id}/messages:
+    get:
+      tags:
+        - Chat
+      summary: Get session messages
+      description: Get all messages in a chat session
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          description: UUID of the chat session
+          schema:
+            type: string
+            format: uuid
+        - name: skip
+          in: query
+          description: Number of records to skip
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          description: Maximum number of records to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        '200':
+          description: List of chat messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChatMessageResponse'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+
+  /chat/ask:
+    post:
+      tags:
+        - Chat
+      summary: Send message
+      description: Send a message to the AI assistant and get a response
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+      responses:
+        '200':
+          description: Message sent and answer received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatResponse'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '502':
+          description: Failed to generate answer (AI service error)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from /auth/login
+
+  schemas:
+    HTTPError:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: Error message
+      example:
+        detail: "Error message here"
+
+    # User schemas
+    UserCreate:
+      type: object
+      required:
+        - username
+        - email
+        - password
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          description: Unique username
+          example: "john_doe"
+        email:
+          type: string
+          format: email
+          description: User email address
+          example: "john@example.com"
+        password:
+          type: string
+          minLength: 8
+          description: User password
+          example: "securepassword123"
+
+    UserLogin:
+      type: object
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          description: Username
+          example: "john_doe"
+        password:
+          type: string
+          description: Password
+          example: "securepassword123"
+
+    UserResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        username:
+          type: string
+          example: "john_doe"
+        email:
+          type: string
+          format: email
+          example: "john@example.com"
+        is_active:
+          type: boolean
+          example: true
+        is_superuser:
+          type: boolean
+          example: false
+        created_at:
+          type: string
+          format: date-time
+          example: "2024-01-15T10:30:00Z"
+
+    Token:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: JWT access token
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        token_type:
+          type: string
+          example: "bearer"
+
+    # Exhibit schemas
+    ExhibitCreate:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: Exhibit name
+          example: "秦始皇兵马俑"
+        hall:
+          type: string
+          maxLength: 100
+          description: Location hall/room
+          example: "一号坑展厅"
+        description:
+          type: string
+          description: Detailed description
+          example: "世界文化遗产，被誉为世界第八大奇迹..."
+
+    ExhibitResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440001"
+        name:
+          type: string
+          example: "秦始皇兵马俑"
+        hall:
+          type: string
+          example: "一号坑展厅"
+        description:
+          type: string
+          example: "世界文化遗产，被誉为世界第八大奇迹..."
+        created_at:
+          type: string
+          format: date-time
+          example: "2024-01-15T10:30:00Z"
+
+    # Chat schemas
+    ChatSessionCreate:
+      type: object
+      properties:
+        exhibit_id:
+          type: string
+          format: uuid
+          description: Optional exhibit ID to associate with session
+          example: "550e8400-e29b-41d4-a716-446655440001"
+        title:
+          type: string
+          maxLength: 200
+          description: Optional session title
+          example: "关于兵马俑的对话"
+
+    ChatSessionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440002"
+        user_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        exhibit_id:
+          type: string
+          format: uuid
+          nullable: true
+          example: "550e8400-e29b-41d4-a716-446655440001"
+        title:
+          type: string
+          nullable: true
+          example: "关于兵马俑的对话"
+        created_at:
+          type: string
+          format: date-time
+          example: "2024-01-15T10:30:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2024-01-15T11:00:00Z"
+
+    ChatMessageResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440003"
+        session_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440002"
+        role:
+          type: string
+          enum: [user, assistant]
+          example: "user"
+        content:
+          type: string
+          example: "请介绍一下兵马俑的历史"
+        created_at:
+          type: string
+          format: date-time
+          example: "2024-01-15T10:30:00Z"
+
+    ChatRequest:
+      type: object
+      required:
+        - session_id
+        - message
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          description: Chat session ID
+          example: "550e8400-e29b-41d4-a716-446655440002"
+        message:
+          type: string
+          description: User message content
+          example: "请介绍一下兵马俑的历史背景"
+
+    ChatResponse:
+      type: object
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440002"
+        answer:
+          type: string
+          description: AI assistant response
+          example: "兵马俑是秦始皇陵的陪葬坑，位于陕西省西安市临潼区..."

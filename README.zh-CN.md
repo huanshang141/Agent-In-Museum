@@ -1,0 +1,83 @@
+# MuseAI 后端服务
+
+[English](README.md)
+
+MuseAI 是一个面向博物馆场景的 AI 导览后端，基于 FastAPI 构建。
+系统支持 JWT 鉴权、多用户会话隔离，以及基于 RAG 的展品问答导览。
+
+## 技术栈
+
+- FastAPI + SQLAlchemy (异步)
+- PostgreSQL + Redis + Milvus (Docker Compose)
+- 模型访问采用 provider factory：
+  - OpenAI-compatible LLM（支持 `base_url` / `api_key` / `model`）
+  - Embedding 支持 `openai` 与 `ollama`（默认 `ollama`）
+
+## 快速开始
+
+1. 安装依赖：
+
+```bash
+uv sync --extra dev
+```
+
+2. 创建本地环境变量文件：
+
+```bash
+cp .env.example .env
+```
+
+3. 启动基础设施：
+
+```bash
+docker-compose up -d
+```
+
+4. 初始化示例展品数据：
+
+```bash
+uv run python scripts/init_data.py
+```
+
+5. 启动 API 服务：
+
+```bash
+uv run uvicorn app.main:app --reload
+```
+
+健康检查：
+
+```bash
+curl http://localhost:8000/health
+```
+
+## Provider 配置说明
+
+完整变量模板见 `.env.example`。
+
+- LLM（OpenAI-compatible）：
+  - `LLM_PROVIDER=openai_compatible`
+  - `LLM_BASE_URL`
+  - `LLM_API_KEY`
+  - `LLM_MODEL`
+- Embedding：
+  - `EMBEDDING_PROVIDER=ollama`（默认）
+  - `EMBEDDING_PROVIDER=openai`
+
+如果使用本地 Ollama embedding，请确保 Ollama 服务已启动，且
+`EMBEDDING_OLLAMA_MODEL` 对应模型已可用。
+
+## 主要接口
+
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/login`
+- `GET /api/v1/exhibits/`
+- `POST /api/v1/chat/sessions`
+- `POST /api/v1/chat/ask`
+
+## 测试与校验
+
+```bash
+uv run ruff check app tests scripts
+uv run pytest tests/ -v --cov=app --cov-report=term-missing
+```
