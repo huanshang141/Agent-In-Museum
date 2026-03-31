@@ -17,6 +17,9 @@ def get_milvus_client() -> MilvusClient:
 def create_collection_if_not_exists() -> None:
     client = get_milvus_client()
     if client.has_collection(COLLECTION_NAME):
+        # 确保集合已加载到内存（解决"collection not loaded"错误）
+        if not client.get_load_state(COLLECTION_NAME) == "Loaded":
+            client.load_collection(COLLECTION_NAME)
         return
 
     fields = [
