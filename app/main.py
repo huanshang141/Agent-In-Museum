@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.router import api_router
 from app.services.milvus import create_collection_if_not_exists
 
-DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://localhost:5173"
+DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173,http://127.0.0.1:3000"
 
 
 @asynccontextmanager
@@ -28,15 +28,11 @@ app = FastAPI(
 )
 
 cors_allow_origins = [
-    origin.strip()
-    for origin in os.getenv("CORS_ALLOW_ORIGINS", DEFAULT_CORS_ORIGINS).split(",")
-    if origin.strip()
+    origin.strip() for origin in os.getenv("CORS_ALLOW_ORIGINS", DEFAULT_CORS_ORIGINS).split(",") if origin.strip()
 ]
 
 if "*" in cors_allow_origins:
-    raise RuntimeError(
-        "Invalid CORS configuration: CORS_ALLOW_ORIGINS cannot include '*' when allow_credentials=True"
-    )
+    raise RuntimeError("Invalid CORS configuration: CORS_ALLOW_ORIGINS cannot include '*' when allow_credentials=True")
 
 app.add_middleware(
     CORSMiddleware,
