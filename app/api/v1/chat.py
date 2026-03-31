@@ -1,4 +1,5 @@
 import uuid
+from time import perf_counter
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
@@ -7,13 +8,14 @@ from app.core.deps import CurrentUser, DBSession
 from app.models.chat import ChatMessage, ChatSession
 from app.models.exhibit import Exhibit
 from app.schemas.chat import (
+    ChatDebugResponse,
     ChatMessageResponse,
     ChatRequest,
     ChatResponse,
     ChatSessionCreate,
     ChatSessionResponse,
 )
-from app.services.rag import generate_answer, retrieve_context
+from app.services.rag import generate_answer, retrieve_context, retrieve_context_with_trace
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -92,3 +94,29 @@ async def ask_chat(request: ChatRequest, db: DBSession, current_user: CurrentUse
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Failed to generate answer") from exc
 
     return ChatResponse(session_id=session.id, answer=answer)
+
+
+@router.post("/ask-debug", response_model=ChatDebugResponse)
+async def ask_chat_debug(request: ChatRequest, db: DBSession, current_user: CurrentUser):
+    session = await _get_owned_session(db, current_user.id, request.session_id)
+    if session is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+
+    user_message = ChatMessage(session_id=session.id, role="user", content=request.message)
+    db.add(user_message)
+    await db.commit()
+
+    start = perf_counter()
+    try:
+        contexts, trace = await retrieve_context_with_trace(db=db, query=request.message, exhibit_id=session.exhibit_id)
+        answer = await generate_answer(request.message, contexts)
+
+        assistant_message = ChatMessage(session_id=session.id, role="assistant", content=answer)
+        db.add(assistant_message)
+        await db.commit()
+    except Exception as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Failed to generate answer") from exc
+
+    latency_ms = int((perf_counter() - start) * 1000)
+    return ChatDebugResponse(session_id=session.id, answer=answer, latency_ms=latency_ms, trace=trace)

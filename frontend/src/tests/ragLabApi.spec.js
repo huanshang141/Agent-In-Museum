@@ -42,75 +42,127 @@ describe('runRagExperiment', () => {
   })
 
   it('uses debug endpoint when available', async () => {
-    vi.mocked(request).mockResolvedValueOnce({
-      answer: 'debug answer',
-      latency_ms: 15,
-      trace: {
-        dense: [],
-        sparse: [],
-        rrf: [],
-        rerank: [],
-        final_context: []
-      }
-    })
-
-    const payload = { session_id: 's1', message: 'hello' }
-    const result = await runRagExperiment(payload)
-
-    expect(request).toHaveBeenCalledWith({
-      method: 'POST',
-      url: '/api/v1/chat/ask-debug',
-      data: payload,
-      suppressErrorToast: true
-    })
-    expect(result.answer).toBe('debug answer')
-  })
-
-  it('falls back to ask endpoint on 404 and normalizes missing trace', async () => {
     vi.mocked(request)
-      .mockRejectedValueOnce({ response: { status: 404 } })
-      .mockResolvedValueOnce({ answer: 'fallback answer' })
-
-    const payload = { session_id: 's1', message: 'hello' }
+      .mockResolvedValueOnce({ id: 'session-1' })
+      .mockResolvedValueOnce({
+        session_id: 'session-1',
+        answer: 'debug answer',
+        latency_ms: 15,
+        trace: {
+          dense: [],
+          sparse: [],
+          rrf: [],
+          rerank: [],
+          final_context: []
+        }
+      })
+    const payload = { message: 'hello' }
     const result = await runRagExperiment(payload)
 
     expect(request).toHaveBeenNthCalledWith(1, {
       method: 'POST',
+      url: '/api/v1/chat/sessions',
+      data: {}
+    })
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'POST',
       url: '/api/v1/chat/ask-debug',
-      data: payload,
+      data: { session_id: 'session-1', message: 'hello' },
       suppressErrorToast: true
     })
-    expect(request).toHaveBeenNthCalledWith(2, { method: 'POST', url: '/api/v1/chat/ask', data: payload })
+    expect(result.answer).toBe('debug answer')
+    expect(result.session_id).toBe('session-1')
+  })
+
+  it('falls back to ask endpoint on 404 and normalizes missing trace', async () => {
+    vi.mocked(request)
+      .mockResolvedValueOnce({ id: 'session-2' })
+      .mockRejectedValueOnce({ response: { status: 404 } })
+      .mockResolvedValueOnce({ answer: 'fallback answer' })
+
+    const payload = { message: 'hello' }
+    const result = await runRagExperiment(payload)
+
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'POST',
+      url: '/api/v1/chat/ask-debug',
+      data: { session_id: 'session-2', message: 'hello' },
+      suppressErrorToast: true
+    })
+    expect(request).toHaveBeenNthCalledWith(3, {
+      method: 'POST',
+      url: '/api/v1/chat/ask',
+      data: { session_id: 'session-2', message: 'hello' }
+    })
     expect(result.trace).toEqual(EMPTY_TRACE)
   })
 
   it('falls back to ask endpoint on 405', async () => {
     vi.mocked(request)
+      .mockResolvedValueOnce({ id: 'session-3' })
       .mockRejectedValueOnce({ response: { status: 405 } })
       .mockResolvedValueOnce({ answer: 'fallback answer' })
 
-    const payload = { session_id: 's1', message: 'hello' }
+    const payload = { message: 'hello' }
     const result = await runRagExperiment(payload)
 
-    expect(request).toHaveBeenCalledTimes(2)
-    expect(request).toHaveBeenNthCalledWith(2, { method: 'POST', url: '/api/v1/chat/ask', data: payload })
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(request).toHaveBeenNthCalledWith(3, {
+      method: 'POST',
+      url: '/api/v1/chat/ask',
+      data: { session_id: 'session-3', message: 'hello' }
+    })
     expect(result.answer).toBe('fallback answer')
   })
 
-  it('rethrows non-fallback errors from debug endpoint', async () => {
-    const error = { response: { status: 500 } }
-    vi.mocked(request).mockRejectedValueOnce(error)
+  it('reuses provided session_id when available', async () => {
+    vi.mocked(request).mockResolvedValueOnce({ session_id: 'existing-session', answer: 'debug answer', trace: EMPTY_TRACE })
 
-    const payload = { session_id: 's1', message: 'hello' }
+    await runRagExperiment({ session_id: 'existing-session', message: 'hello' })
 
-    await expect(runRagExperiment(payload)).rejects.toBe(error)
     expect(request).toHaveBeenCalledTimes(1)
     expect(request).toHaveBeenCalledWith({
       method: 'POST',
       url: '/api/v1/chat/ask-debug',
-      data: payload,
+      data: { session_id: 'existing-session', message: 'hello' },
       suppressErrorToast: true
     })
+  })
+
+  it('maps query field into message and keeps session payload contract', async () => {
+    vi.mocked(request)
+      .mockResolvedValueOnce({ id: 'session-4' })
+      .mockResolvedValueOnce({ session_id: 'session-4', answer: 'ok', trace: EMPTY_TRACE })
+
+    await runRagExperiment({ query: '来自工作台的问题', templateId: 'artifact-history' })
+
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'POST',
+      url: '/api/v1/chat/ask-debug',
+      data: { session_id: 'session-4', message: '来自工作台的问题' },
+      suppressErrorToast: true
+    })
+  })
+
+  it('rethrows non-fallback errors from debug endpoint', async () => {
+    const error = { response: { status: 500 } }
+    vi.mocked(request).mockResolvedValueOnce({ id: 'session-5' }).mockRejectedValueOnce(error)
+
+    const payload = { message: 'hello' }
+
+    await expect(runRagExperiment(payload)).rejects.toBe(error)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'POST',
+      url: '/api/v1/chat/ask-debug',
+      data: { session_id: 'session-5', message: 'hello' },
+      suppressErrorToast: true
+    })
+  })
+
+  it('throws when message payload is empty after normalization', async () => {
+    await expect(runRagExperiment({ templateId: 'x' })).rejects.toThrow('Message is required')
+    expect(request).toHaveBeenCalledTimes(0)
   })
 })
 

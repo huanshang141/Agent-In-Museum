@@ -10,7 +10,7 @@ from app.models.document import Document
 from app.providers.factory import build_llm_client
 from app.services.chunking import ChunkConfig, HierarchicalChunks, build_hierarchical_chunks
 from app.services.milvus import COLLECTION_NAME, get_milvus_client, insert_vectors
-from app.services.retriever import retrieve_candidates
+from app.services.retriever import retrieve_candidates, retrieve_candidates_with_trace
 
 settings = get_settings()
 
@@ -214,6 +214,69 @@ async def retrieve_context(
                     contexts.append(parent.content)
 
     return contexts
+
+
+async def retrieve_context_with_trace(
+    db: AsyncSession,
+    query: str,
+    exhibit_id: uuid.UUID | None = None,
+    top_k: int = 5,
+) -> tuple[list[str], dict[str, list[dict[str, Any]]]]:
+    del top_k
+    empty_trace = {
+        "dense": [],
+        "sparse": [],
+        "rrf": [],
+        "rerank": [],
+        "final_context": [],
+    }
+
+    try:
+        candidates, trace = await asyncio.wait_for(
+            retrieve_candidates_with_trace(db=db, query=query, exhibit_id=exhibit_id),
+            timeout=12,
+        )
+    except (TimeoutError, Exception):
+        return [], empty_trace
+
+    if not candidates:
+        return [], trace
+
+    ordered_document_ids: list[str] = []
+    for candidate in candidates:
+        raw_document_id = candidate.document_id
+        try:
+            ordered_document_ids.append(str(uuid.UUID(str(raw_document_id))))
+        except (TypeError, ValueError, AttributeError):
+            continue
+
+    if not ordered_document_ids:
+        return [], trace
+
+    unique_document_ids = {uuid.UUID(doc_id) for doc_id in ordered_document_ids}
+    result = await db.execute(select(Document).where(Document.id.in_(unique_document_ids)))
+    documents = result.scalars().all()
+    doc_map = {str(d.id): d for d in documents}
+
+    contexts = []
+    final_context = []
+    for index, doc_id in enumerate(ordered_document_ids, start=1):
+        if doc_id not in doc_map:
+            continue
+        doc = doc_map[doc_id]
+        contexts.append(doc.content)
+        final_context.append(
+            {
+                "document_id": doc_id,
+                "rank": index,
+                "score": 1.0,
+                "source": "context",
+                "content": doc.content,
+            }
+        )
+
+    trace["final_context"] = final_context
+    return contexts, trace
 
 
 async def generate_answer(query: str, contexts: list[str]) -> str:

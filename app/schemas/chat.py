@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ChatMessageBase(BaseModel):
@@ -45,3 +45,24 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     session_id: uuid.UUID
     answer: str
+
+
+class ChatTraceItem(BaseModel):
+    document_id: str
+    rank: int = 0
+    score: float = 0.0
+    source: str | None = None
+    content: str | None = None
+
+
+class ChatTracePayload(BaseModel):
+    dense: list[ChatTraceItem] = Field(default_factory=list)
+    sparse: list[ChatTraceItem] = Field(default_factory=list)
+    rrf: list[ChatTraceItem] = Field(default_factory=list)
+    rerank: list[ChatTraceItem] = Field(default_factory=list)
+    final_context: list[ChatTraceItem] = Field(default_factory=list)
+
+
+class ChatDebugResponse(ChatResponse):
+    latency_ms: int
+    trace: ChatTracePayload
