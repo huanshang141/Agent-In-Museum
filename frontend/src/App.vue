@@ -34,22 +34,46 @@
     </el-header>
     
     <el-main class="app-main">
-      <el-tabs v-model="activeTab" type="border-card">
-        <el-tab-pane 
-          v-for="tab in tabs" 
-          :key="tab.key"
-          :label="tab.label"
-          :name="tab.key"
+      <div class="page-switch">
+        <button
+          type="button"
+          class="page-switch-btn"
+          :class="{ active: activePage === 'api' }"
+          @click="activePage = 'api'"
         >
-          <div class="endpoints-list">
-            <ApiTestCard
-              v-for="endpoint in apiEndpoints[tab.key]"
-              :key="endpoint.id"
-              :endpoint="endpoint"
-            />
-          </div>
-        </el-tab-pane>
-      </el-tabs>
+          API测试
+        </button>
+        <button
+          type="button"
+          class="page-switch-btn"
+          :class="{ active: activePage === 'rag-lab' }"
+          @click="activePage = 'rag-lab'"
+        >
+          RAG实验台
+        </button>
+      </div>
+
+      <template v-if="activePage === 'api'">
+        <el-tabs v-model="activeTab" type="border-card">
+          <el-tab-pane
+            v-for="tab in tabs"
+            :key="tab.key"
+            :label="tab.label"
+            :name="tab.key"
+          >
+            <div class="endpoints-list">
+              <ApiTestCard
+                v-for="endpoint in apiEndpoints[tab.key]"
+                :key="endpoint.id"
+                :endpoint="endpoint"
+              />
+            </div>
+          </el-tab-pane>
+        </el-tabs>
+      </template>
+      <template v-else>
+        <RagLabPage />
+      </template>
     </el-main>
     
     <el-footer class="app-footer">
@@ -62,9 +86,11 @@
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ApiTestCard from './components/ApiTestCard.vue'
+import RagLabPage from './pages/RagLabPage.vue'
 import { apiEndpoints, tabs } from './config/api.js'
 import { tokenManager } from './utils/request.js'
 
+const activePage = ref('api')
 const activeTab = ref('auth')
 
 const baseURL = ref(tokenManager.getBaseURL())
@@ -138,6 +164,28 @@ body {
   width: 100%;
   margin: 0 auto;
   padding: 20px;
+}
+
+.page-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.page-switch-btn {
+  border: 1px solid #dcdfe6;
+  background: #fff;
+  color: #606266;
+  border-radius: 4px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.page-switch-btn.active {
+  color: #fff;
+  border-color: #409eff;
+  background: #409eff;
 }
 
 .endpoints-list {
