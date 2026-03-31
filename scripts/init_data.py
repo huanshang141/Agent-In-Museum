@@ -3,9 +3,9 @@ import asyncio
 from sqlalchemy import select
 
 from app.database import async_session_maker
+from app.models.document import Document
 from app.models.exhibit import Exhibit
 from app.services.rag import index_document
-
 
 SAMPLE_EXHIBITS = [
     {
@@ -45,7 +45,7 @@ async def init_data() -> None:
     async with async_session_maker() as db:
         for item in SAMPLE_EXHIBITS:
             result = await db.execute(select(Exhibit).where(Exhibit.name == item["name"]))
-            exhibit = result.scalar_one_or_none()
+            exhibit = result.scalars().first()
 
             if exhibit is None:
                 exhibit = Exhibit(
@@ -56,18 +56,22 @@ async def init_data() -> None:
                 db.add(exhibit)
                 await db.commit()
                 await db.refresh(exhibit)
-
-                await index_document(
-                    db,
-                    exhibit.id,
-                    item["content"],
-                    level=1,
-                    parent_id=None,
-                )
             else:
                 exhibit.hall = item["hall"]
                 exhibit.description = item["description"]
                 await db.commit()
+
+            doc_result = await db.execute(select(Document.id).where(Document.exhibit_id == exhibit.id).limit(1))
+            has_indexed_doc = doc_result.scalars().first() is not None
+
+            if not has_indexed_doc:
+                await index_document(
+                    db,
+                    exhibit.id,
+                    exhibit.description or "",
+                    level=1,
+                    parent_id=None,
+                )
 
 
 if __name__ == "__main__":
