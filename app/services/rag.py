@@ -8,17 +8,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models.document import Document
 from app.providers.factory import build_llm_client
-from app.services.embedding import embed_query
-from app.services.milvus import COLLECTION_NAME, get_milvus_client, insert_vectors, search_vectors
+from app.services.chunking import ChunkConfig, HierarchicalChunks, build_hierarchical_chunks
+from app.services.milvus import COLLECTION_NAME, get_milvus_client, insert_vectors
+from app.services.retriever import retrieve_candidates
 
 settings = get_settings()
 
 _llm = None
 
 
-def _delete_vector_by_id_sync(vector_id: str) -> None:
+def _delete_vectors_by_id_sync(vector_ids: list[str]) -> None:
+    if not vector_ids:
+        return
     client = get_milvus_client()
-    client.delete(collection_name=COLLECTION_NAME, ids=[vector_id])
+    client.delete(collection_name=COLLECTION_NAME, ids=vector_ids)
+
+
+def _build_chunk_config() -> ChunkConfig:
+    return ChunkConfig(
+        l1_window=settings.rag_l1_window,
+        l1_overlap=settings.rag_l1_overlap,
+        l2_window=settings.rag_l2_window,
+        l2_overlap=settings.rag_l2_overlap,
+        l3_window=settings.rag_l3_window,
+        l3_overlap=settings.rag_l3_overlap,
+    )
 
 
 class LLMResponseLike(Protocol):
@@ -43,46 +57,109 @@ async def index_document(
     level: int = 3,
     parent_id: uuid.UUID | None = None,
 ) -> Document:
-    doc = Document(exhibit_id=exhibit_id, level=level, parent_id=parent_id, content=content)
-    db.add(doc)
-    await db.commit()
-    await db.refresh(doc)
-    doc_id = doc.id
+    from app.services.embedding import embed_texts
 
-    vector_id: str | None = None
-    vector_inserted = False
-    try:
-        from app.services.embedding import embed_texts
+    chunks: HierarchicalChunks = build_hierarchical_chunks(content, _build_chunk_config())
+    inserted_vector_ids: list[str] = []
 
-        embeddings = await embed_texts([content])
-        vector_id = str(uuid.uuid4())
-
-        await insert_vectors(
-            ids=[vector_id],
-            document_ids=[str(doc.id)],
-            exhibit_ids=[str(exhibit_id)],
-            contents=[content],
-            embeddings=embeddings,
-        )
-        vector_inserted = True
-
-        doc.vector_id = vector_id
+    if not chunks.l1 or not chunks.l2 or not chunks.l3:
+        doc = Document(exhibit_id=exhibit_id, level=level, parent_id=parent_id, content=content)
+        db.add(doc)
         await db.commit()
         await db.refresh(doc)
+
+        vector_id: str | None = None
+        vector_inserted = False
+        try:
+            embeddings = await embed_texts([content])
+            vector_id = str(uuid.uuid4())
+
+            await insert_vectors(
+                ids=[vector_id],
+                document_ids=[str(doc.id)],
+                exhibit_ids=[str(exhibit_id)],
+                contents=[content],
+                embeddings=embeddings,
+            )
+            vector_inserted = True
+
+            doc.vector_id = vector_id
+            await db.commit()
+            await db.refresh(doc)
+        except Exception:
+            await db.rollback()
+
+            if vector_inserted and vector_id is not None:
+                try:
+                    await asyncio.to_thread(_delete_vectors_by_id_sync, [vector_id])
+                except Exception:
+                    pass
+
+            await db.execute(delete(Document).where(Document.id == doc.id))
+            await db.commit()
+            raise
+
+        return doc
+
+    try:
+        l1_doc_map: dict[str, Document] = {}
+        for chunk in chunks.l1:
+            doc = Document(exhibit_id=exhibit_id, level=1, parent_id=None, content=chunk.text)
+            db.add(doc)
+            l1_doc_map[chunk.chunk_id] = doc
+
+        await db.flush()
+
+        l2_doc_map: dict[str, Document] = {}
+        for chunk in chunks.l2:
+            parent = l1_doc_map.get(chunk.parent_chunk_id or "")
+            doc = Document(exhibit_id=exhibit_id, level=2, parent_id=parent.id if parent else None, content=chunk.text)
+            db.add(doc)
+            l2_doc_map[chunk.chunk_id] = doc
+
+        await db.flush()
+
+        l3_texts: list[str] = []
+        l3_document_ids: list[str] = []
+        for chunk in chunks.l3:
+            parent = l2_doc_map.get(chunk.parent_chunk_id or "")
+            if parent is None:
+                continue
+            l3_texts.append(chunk.text)
+            l3_document_ids.append(str(parent.id))
+
+        if not l3_texts:
+            await db.commit()
+            first_l2 = next(iter(l2_doc_map.values()))
+            await db.refresh(first_l2)
+            return first_l2
+
+        embeddings = await embed_texts(l3_texts)
+        l3_vector_ids = [str(uuid.uuid4()) for _ in l3_texts]
+        inserted_vector_ids.extend(l3_vector_ids)
+
+        await insert_vectors(
+            ids=l3_vector_ids,
+            document_ids=l3_document_ids,
+            exhibit_ids=[str(exhibit_id)] * len(l3_texts),
+            contents=l3_texts,
+            embeddings=embeddings,
+        )
+
+        await db.commit()
+
+        first_l2 = next(iter(l2_doc_map.values()))
+        await db.refresh(first_l2)
+        return first_l2
     except Exception:
         await db.rollback()
 
-        if vector_inserted and vector_id is not None:
+        if inserted_vector_ids:
             try:
-                await asyncio.to_thread(_delete_vector_by_id_sync, vector_id)
+                await asyncio.to_thread(_delete_vectors_by_id_sync, inserted_vector_ids)
             except Exception:
                 pass
-
-        await db.execute(delete(Document).where(Document.id == doc_id))
-        await db.commit()
         raise
-
-    return doc
 
 
 async def retrieve_context(
@@ -91,22 +168,21 @@ async def retrieve_context(
     exhibit_id: uuid.UUID | None = None,
     top_k: int = 5,
 ) -> list[str]:
+    del top_k
     try:
-        query_embedding = await asyncio.wait_for(embed_query(query), timeout=10)
-        results = await asyncio.wait_for(
-            search_vectors(query_embedding, top_k=top_k, exhibit_id=str(exhibit_id) if exhibit_id else None),
-            timeout=10,
+        candidates = await asyncio.wait_for(
+            retrieve_candidates(db=db, query=query, exhibit_id=exhibit_id),
+            timeout=12,
         )
     except (TimeoutError, Exception):
         return []
 
-    if not results:
+    if not candidates:
         return []
 
     ordered_document_ids: list[str] = []
-    for r in results:
-        entity = r.get("entity") if isinstance(r, dict) else None
-        raw_document_id = entity.get("document_id") if isinstance(entity, dict) else None
+    for candidate in candidates:
+        raw_document_id = candidate.document_id
         try:
             ordered_document_ids.append(str(uuid.UUID(str(raw_document_id))))
         except (TypeError, ValueError, AttributeError):
