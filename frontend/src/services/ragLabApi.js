@@ -28,11 +28,25 @@ export function normalizeTraceResponse(payload) {
   }
 }
 
+function isEndpointUnavailableError(error) {
+  const status = error?.response?.status
+  return status === 404 || status === 405
+}
+
 export async function runRagExperiment(data) {
   try {
-    const payload = await request({ method: 'POST', url: '/api/v1/chat/ask-debug', data })
+    const payload = await request({
+      method: 'POST',
+      url: '/api/v1/chat/ask-debug',
+      data,
+      suppressErrorToast: true
+    })
     return normalizeTraceResponse(payload)
-  } catch {
+  } catch (error) {
+    if (!isEndpointUnavailableError(error)) {
+      throw error
+    }
+
     const fallbackPayload = await request({ method: 'POST', url: '/api/v1/chat/ask', data })
     return normalizeTraceResponse(fallbackPayload)
   }
