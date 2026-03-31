@@ -82,8 +82,14 @@ async def retrieve_context(
     exhibit_id: uuid.UUID | None = None,
     top_k: int = 5,
 ) -> list[str]:
-    query_embedding = await embed_query(query)
-    results = await search_vectors(query_embedding, top_k=top_k, exhibit_id=str(exhibit_id) if exhibit_id else None)
+    try:
+        query_embedding = await asyncio.wait_for(embed_query(query), timeout=10)
+        results = await asyncio.wait_for(
+            search_vectors(query_embedding, top_k=top_k, exhibit_id=str(exhibit_id) if exhibit_id else None),
+            timeout=10,
+        )
+    except (TimeoutError, Exception):
+        return []
 
     if not results:
         return []

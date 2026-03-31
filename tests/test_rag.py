@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.rag import generate_answer
+from app.services.rag import generate_answer, retrieve_context
 
 
 @pytest.mark.asyncio
@@ -18,3 +18,15 @@ async def test_generate_answer_falls_back_when_llm_fails(monkeypatch):
     assert answer.strip() != ""
     assert "青铜器" in answer
     assert "RuntimeError" not in answer
+
+
+@pytest.mark.asyncio
+async def test_retrieve_context_returns_empty_when_embed_query_times_out(monkeypatch):
+    async def failing_embed_query(_query):
+        raise TimeoutError("embedding timeout")
+
+    monkeypatch.setattr("app.services.rag.embed_query", failing_embed_query)
+
+    contexts = await retrieve_context(db=None, query="请介绍青铜器")
+
+    assert contexts == []
