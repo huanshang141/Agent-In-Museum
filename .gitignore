@@ -26,6 +26,11 @@ htmlcov/
 # Logs and local runtime files
 *.log
 
+# Local environment files
+.env
+.env.*
+!.env.example
+
 # IDE settings (local-only)
 .idea/
 .vscode/
