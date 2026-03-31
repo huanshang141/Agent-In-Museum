@@ -3,6 +3,7 @@
     <el-header class="app-header">
       <div class="header-content">
         <h1 class="title">MuseAI API测试工具</h1>
+        <p class="title-sub">API Tester + RAG实验台联调入口</p>
         
         <div class="config-section">
           <el-input
@@ -38,6 +39,9 @@
         <el-radio-button value="api">API测试</el-radio-button>
         <el-radio-button value="rag-lab">RAG实验台</el-radio-button>
       </el-radio-group>
+      <p class="page-hint">
+        {{ activePage === 'api' ? '当前为接口逐项验证模式' : '当前为RAG链路实验模式（含trace降级提示）' }}
+      </p>
 
       <template v-if="activePage === 'api'">
         <el-tabs v-model="activeTab" type="border-card">
@@ -138,6 +142,12 @@ body {
   margin: 0;
 }
 
+.title-sub {
+  margin: 4px 0 0;
+  color: #4b5563;
+  font-size: 13px;
+}
+
 .config-section {
   display: flex;
   align-items: center;
@@ -155,6 +165,12 @@ body {
 .page-switch {
   display: flex;
   margin-bottom: 16px;
+}
+
+.page-hint {
+  margin: -8px 0 12px;
+  color: #64748b;
+  font-size: 13px;
 }
 
 .endpoints-list {
@@ -181,6 +197,11 @@ body {
   .config-section {
     width: 100%;
     flex-wrap: wrap;
+  }
+
+  .page-switch {
+    flex-wrap: wrap;
+    gap: 6px;
   }
   
   .config-section .el-input {
