@@ -50,9 +50,7 @@ async def test_index_document_writes_l1_l2_and_l3_vectors(monkeypatch, db_sessio
     assert any(doc.level == 2 for doc in docs)
     assert vector_calls
     all_insert_document_ids = [
-        document_id
-        for vector_call in vector_calls
-        for document_id in vector_call["document_ids"]
+        document_id for vector_call in vector_calls for document_id in vector_call["document_ids"]
     ]
 
     assert len(all_insert_document_ids) > 1

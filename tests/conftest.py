@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app.main as main_module
-import app.models.user  # noqa: F401
+import app.models  # noqa: F401
 from app.core import deps
 from app.database import Base
 
@@ -40,10 +40,15 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
         async with TestingSessionLocal() as session:
             yield session
 
+    async def _noop_ensure_sparse_index() -> None:
+        return None
+
     original_create_collection = main_module.create_collection_if_not_exists
+    original_ensure_sparse_index = main_module.ensure_sparse_index
     original_overrides = dict(main_module.app.dependency_overrides)
 
     main_module.create_collection_if_not_exists = lambda: None
+    main_module.ensure_sparse_index = _noop_ensure_sparse_index
     main_module.app.dependency_overrides[deps.get_db] = override_get_db
 
     transport = ASGITransport(app=main_module.app)
@@ -51,5 +56,12 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
         yield async_client
 
     main_module.create_collection_if_not_exists = original_create_collection
+    main_module.ensure_sparse_index = original_ensure_sparse_index
     main_module.app.dependency_overrides.clear()
     main_module.app.dependency_overrides.update(original_overrides)
+
+
+@pytest_asyncio.fixture
+async def db_session() -> AsyncGenerator:
+    async with TestingSessionLocal() as session:
+        yield session

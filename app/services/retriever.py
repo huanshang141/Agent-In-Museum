@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import time
+from typing import Any
+
+from app.config import get_settings
+from app.services.dense_retrieval import dense_retrieve
+from app.services.fusion import rrf_fuse
+from app.services.rerank import HeuristicReranker, NoopReranker, Reranker
+from app.services.retrieval_types import RetrievalCandidate
+from app.services.sparse_retrieval import sparse_retrieve
+
+settings = get_settings()
+logger = logging.getLogger(__name__)
+
+
+def _as_dense_candidates(hits: list[Any]) -> list[RetrievalCandidate]:
+    candidates: list[RetrievalCandidate] = []
+    for index, hit in enumerate(hits, start=1):
+        document_id = getattr(hit, "document_id", None)
+        score = getattr(hit, "score", 0.0)
+        if document_id is None:
+            continue
+        candidates.append(
+            RetrievalCandidate(
+                document_id=str(document_id),
+                source="dense",
+                rank=index,
+                score=float(score),
+                level=2,
+            )
+        )
+    return candidates
+
+
+def _as_sparse_candidates(hits: list[Any]) -> list[RetrievalCandidate]:
+    candidates: list[RetrievalCandidate] = []
+    for index, hit in enumerate(hits, start=1):
+        document_id = getattr(hit, "document_id", None)
+        score = getattr(hit, "score", 0.0)
+        if document_id is None:
+            continue
+        candidates.append(
+            RetrievalCandidate(
+                document_id=str(document_id),
+                source="sparse",
+                rank=index,
+                score=float(score),
+                content=str(getattr(hit, "content", "")),
+                parent_id=getattr(hit, "parent_id", None),
+                level=int(getattr(hit, "level", 2)),
+            )
+        )
+    return candidates
+
+
+async def retrieve_candidates(
+    db,
+    query: str,
+    exhibit_id,
+    reranker: Reranker | None = None,
+) -> list[RetrievalCandidate]:
+    total_start = time.perf_counter()
+
+    dense_start = time.perf_counter()
+    sparse_start = dense_start
+
+    dense_task = dense_retrieve(
+        query=query,
+        exhibit_id=str(exhibit_id) if exhibit_id else None,
+        top_k=settings.rag_dense_top_k,
+    )
+    sparse_task = sparse_retrieve(
+        db=db,
+        query=query,
+        exhibit_id=str(exhibit_id) if exhibit_id else None,
+        top_k=settings.rag_sparse_top_k,
+    )
+    dense_result, sparse_result = await asyncio.gather(dense_task, sparse_task, return_exceptions=True)
+
+    dense_ms = int((time.perf_counter() - dense_start) * 1000)
+    sparse_ms = int((time.perf_counter() - sparse_start) * 1000)
+
+    dense_candidates: list[RetrievalCandidate] = []
+    sparse_candidates: list[RetrievalCandidate] = []
+
+    if not isinstance(dense_result, Exception):
+        dense_candidates = _as_dense_candidates(dense_result)
+    else:
+        logger.warning("hybrid_retrieve_dense_failed", extra={"error": str(dense_result)})
+
+    if not isinstance(sparse_result, Exception):
+        sparse_candidates = _as_sparse_candidates(sparse_result)
+    else:
+        logger.warning("hybrid_retrieve_sparse_failed", extra={"error": str(sparse_result)})
+
+    rrf_start = time.perf_counter()
+    fused = rrf_fuse(dense_candidates, sparse_candidates, k=60)[: settings.rag_fusion_top_k]
+    rrf_ms = int((time.perf_counter() - rrf_start) * 1000)
+
+    rerank_start = time.perf_counter()
+    current_reranker = reranker or HeuristicReranker()
+    try:
+        reranked = current_reranker.rerank(query=query, candidates=fused, top_n=settings.rag_rerank_top_n)
+    except Exception as exc:
+        logger.warning("hybrid_retrieve_rerank_failed", extra={"error": str(exc)})
+        reranked = NoopReranker().rerank(query=query, candidates=fused, top_n=settings.rag_rerank_top_n)
+    rerank_ms = int((time.perf_counter() - rerank_start) * 1000)
+
+    total_ms = int((time.perf_counter() - total_start) * 1000)
+    metrics = {
+        "dense_ms": dense_ms,
+        "sparse_ms": sparse_ms,
+        "rrf_ms": rrf_ms,
+        "rerank_ms": rerank_ms,
+        "total_ms": total_ms,
+        "dense_hit": len(dense_candidates),
+        "sparse_hit": len(sparse_candidates),
+        "rrf_size": len(fused),
+        "rerank_in": len(fused),
+        "rerank_out": len(reranked),
+        "query_hash": hashlib.sha1(query.encode("utf-8")).hexdigest()[:12],
+        "exhibit_id": str(exhibit_id) if exhibit_id else "",
+    }
+
+    logger.info("hybrid_retrieval", extra=metrics)
+
+    return reranked
