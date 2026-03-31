@@ -126,15 +126,18 @@ const handleSubmit = async () => {
   try {
     let url = props.endpoint.path
     const data = { ...formData }
-    
-    // 处理路径参数
+
+    // 处理路径参数，并将空字符串转换为 null
     props.endpoint.fields.forEach(field => {
       if (url.includes(`{${field.name}}`)) {
         url = url.replace(`{${field.name}}`, data[field.name])
         delete data[field.name]
+      } else if (data[field.name] === '') {
+        // 将空字符串转换为 null（适用于可选字段）
+        data[field.name] = null
       }
     })
-    
+
     // 处理查询参数
     let params = {}
     if (props.endpoint.method === 'GET') {
