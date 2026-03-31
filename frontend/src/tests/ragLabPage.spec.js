@@ -160,6 +160,15 @@ describe('RagLabPage', () => {
 
     expect(wrapper.get('[data-test="run-answer"]').text()).toContain('第二次回答')
     expect(wrapper.get('[data-test="run-answer"]').text()).not.toContain('第一次回答（过期）')
+
+    const staleRun = wrapper.vm.runHistory.find((run) => run.query === '第一个问题')
+    expect(staleRun.status).toBe('success')
+    expect(staleRun.answer).toBe('第一次回答（过期）')
+    expect(staleRun.latency_ms).toBe(500)
+
+    const activeRun = wrapper.vm.runHistory.find((run) => run.query === '第二个问题')
+    expect(activeRun.status).toBe('success')
+    expect(activeRun.answer).toBe('第二次回答')
   })
 
   it('does not apply stale failure status to active run', async () => {
@@ -194,5 +203,13 @@ describe('RagLabPage', () => {
     expect(wrapper.get('[data-test="run-answer"]').text()).toContain('后发请求成功')
     expect(wrapper.get('[data-test="run-answer"]').text()).toContain('完成')
     expect(wrapper.get('[data-test="run-answer"]').text()).not.toContain('请求失败')
+
+    const staleRun = wrapper.vm.runHistory.find((run) => run.query === '先发请求')
+    expect(staleRun.status).toBe('failed')
+    expect(staleRun.trace_available).toBe(false)
+
+    const activeRun = wrapper.vm.runHistory.find((run) => run.query === '后发请求')
+    expect(activeRun.status).toBe('success')
+    expect(activeRun.answer).toBe('后发请求成功')
   })
 })
