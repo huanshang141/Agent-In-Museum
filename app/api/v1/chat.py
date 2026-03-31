@@ -1,10 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
 from app.core.deps import CurrentUser, DBSession
 from app.models.chat import ChatMessage, ChatSession
+from app.models.exhibit import Exhibit
 from app.schemas.chat import (
     ChatMessageResponse,
     ChatRequest,
@@ -24,6 +25,12 @@ async def _get_owned_session(db: DBSession, user_id: uuid.UUID, session_id: uuid
 
 @router.post("/sessions", response_model=ChatSessionResponse, status_code=status.HTTP_201_CREATED)
 async def create_chat_session(session_in: ChatSessionCreate, db: DBSession, current_user: CurrentUser):
+    if session_in.exhibit_id is not None:
+        exhibit_result = await db.execute(select(Exhibit).where(Exhibit.id == session_in.exhibit_id))
+        exhibit = exhibit_result.scalar_one_or_none()
+        if exhibit is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exhibit not found")
+
     session = ChatSession(user_id=current_user.id, exhibit_id=session_in.exhibit_id, title=session_in.title)
     db.add(session)
     await db.commit()
@@ -42,13 +49,23 @@ async def list_chat_sessions(db: DBSession, current_user: CurrentUser):
 
 
 @router.get("/sessions/{session_id}/messages", response_model=list[ChatMessageResponse])
-async def get_session_messages(session_id: uuid.UUID, db: DBSession, current_user: CurrentUser):
+async def get_session_messages(
+    session_id: uuid.UUID,
+    db: DBSession,
+    current_user: CurrentUser,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=100),
+):
     session = await _get_owned_session(db, current_user.id, session_id)
     if session is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
 
     result = await db.execute(
-        select(ChatMessage).where(ChatMessage.session_id == session.id).order_by(ChatMessage.created_at, ChatMessage.id)
+        select(ChatMessage)
+        .where(ChatMessage.session_id == session.id)
+        .order_by(ChatMessage.created_at, ChatMessage.id)
+        .offset(skip)
+        .limit(limit)
     )
     return result.scalars().all()
 
@@ -63,11 +80,15 @@ async def ask_chat(request: ChatRequest, db: DBSession, current_user: CurrentUse
     db.add(user_message)
     await db.commit()
 
-    contexts = await retrieve_context(db=db, query=request.message, exhibit_id=session.exhibit_id)
-    answer = await generate_answer(request.message, contexts)
+    try:
+        contexts = await retrieve_context(db=db, query=request.message, exhibit_id=session.exhibit_id)
+        answer = await generate_answer(request.message, contexts)
 
-    assistant_message = ChatMessage(session_id=session.id, role="assistant", content=answer)
-    db.add(assistant_message)
-    await db.commit()
+        assistant_message = ChatMessage(session_id=session.id, role="assistant", content=answer)
+        db.add(assistant_message)
+        await db.commit()
+    except Exception as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Failed to generate answer") from exc
 
     return ChatResponse(session_id=session.id, answer=answer)
