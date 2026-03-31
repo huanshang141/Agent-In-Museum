@@ -126,7 +126,6 @@ async def retrieve_context(
 
 
 async def generate_answer(query: str, contexts: list[str]) -> str:
-    llm = get_llm()
     context_text = "\n\n".join(contexts)
     prompt = f"""你是一位专业的博物馆讲解员。请基于以下参考资料回答观众的问题。
 如果参考资料中没有相关信息，请诚实告知。
@@ -138,9 +137,22 @@ async def generate_answer(query: str, contexts: list[str]) -> str:
 
 请用专业、友好、易懂的方式回答："""
 
-    response = await llm.ainvoke(prompt)
+    def _fallback_answer() -> str:
+        if context_text.strip():
+            return f"当前讲解系统暂时不可用。基于参考资料，已知信息如下：\n{context_text}"
+        return "当前讲解系统暂时不可用，且暂无可用参考资料。请稍后重试。"
+
+    try:
+        llm = get_llm()
+        response = await asyncio.wait_for(llm.ainvoke(prompt), timeout=20)
+    except (TimeoutError, Exception):
+        return _fallback_answer()
+
     if isinstance(response.content, str):
-        return response.content
-    if response.content is None:
-        return ""
-    return str(response.content)
+        content = response.content
+    elif response.content is None:
+        content = ""
+    else:
+        content = str(response.content)
+
+    return content if content.strip() else _fallback_answer()
