@@ -22,6 +22,18 @@ class Settings(BaseSettings):
     openai_embedding_model: str = "text-embedding-3-small"
     openai_chat_model: str = "gpt-4o-mini"
 
+    llm_provider: str = "openai_compatible"
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_api_key: str = ""
+    llm_model: str = "gpt-4o-mini"
+
+    embedding_provider: str = "ollama"
+    embedding_openai_base_url: str = "https://api.openai.com/v1"
+    embedding_openai_api_key: str = ""
+    embedding_openai_model: str = "text-embedding-3-small"
+    embedding_ollama_base_url: str = "http://localhost:11434"
+    embedding_ollama_model: str = "nomic-embed-text"
+
 
 @lru_cache
 def get_settings() -> Settings:

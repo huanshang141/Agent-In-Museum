@@ -2,7 +2,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.config import Settings
 from app.providers.factory import build_embedding_client, build_llm_client
+
+
+def test_settings_default_embedding_provider_is_ollama():
+    settings = Settings()
+    assert settings.embedding_provider == "ollama"
 
 
 def test_build_llm_client_openai_compatible_uses_config():
