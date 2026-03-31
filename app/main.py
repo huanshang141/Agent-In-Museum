@@ -27,13 +27,20 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+cors_allow_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ALLOW_ORIGINS", DEFAULT_CORS_ORIGINS).split(",")
+    if origin.strip()
+]
+
+if "*" in cors_allow_origins:
+    raise RuntimeError(
+        "Invalid CORS configuration: CORS_ALLOW_ORIGINS cannot include '*' when allow_credentials=True"
+    )
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        origin.strip()
-        for origin in os.getenv("CORS_ALLOW_ORIGINS", DEFAULT_CORS_ORIGINS).split(",")
-        if origin.strip()
-    ],
+    allow_origins=cors_allow_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
