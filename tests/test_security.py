@@ -1,0 +1,11 @@
+from app.core.security import get_password_hash, verify_password
+
+
+def test_password_hash_and_verify_roundtrip():
+    password = "password123"
+
+    hashed = get_password_hash(password)
+
+    assert hashed
+    assert hashed != password
+    assert verify_password(password, hashed)
