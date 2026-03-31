@@ -40,4 +40,14 @@ async def create_exhibit(exhibit_in: ExhibitCreate, db: DBSession, current_user:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid exhibit data") from err
     await db.refresh(exhibit)
+
+    if exhibit.description:
+        from app.services.rag import index_document
+
+        await index_document(
+            db,
+            exhibit_id=exhibit.id,
+            content=f"展品名称：{exhibit.name}\n展区：{exhibit.hall or '未知'}\n介绍：{exhibit.description}",
+        )
+
     return exhibit

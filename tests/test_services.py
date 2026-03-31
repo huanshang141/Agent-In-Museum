@@ -1,8 +1,9 @@
 """Test script to verify LLM and embedding services are working."""
 
 import asyncio
+
 from app.config import get_settings
-from app.providers.factory import build_llm_client, build_embedding_client
+from app.providers.factory import build_llm_client
 from app.services.embedding import embed_query, embed_texts
 
 
@@ -52,7 +53,7 @@ async def test_llm():
         prompt = "请用一句话介绍自己"
         print(f"\nTesting LLM with prompt: '{prompt}'")
         response = await llm.ainvoke(prompt)
-        print(f"✅ Success! Response:")
+        print("✅ Success! Response:")
         print(f"   {response.content[:200]}...")
         return True
     except Exception as e:
