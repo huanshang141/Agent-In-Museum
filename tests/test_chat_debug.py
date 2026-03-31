@@ -1,0 +1,65 @@
+import pytest
+
+import app.api.v1.chat as chat_api
+
+
+@pytest.mark.asyncio
+async def test_ask_debug_returns_trace_payload(client, monkeypatch):
+    register_response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "username": "rag_debug_user",
+            "email": "rag_debug_user@example.com",
+            "password": "secret123",
+        },
+    )
+    assert register_response.status_code == 201
+
+    login_response = await client.post(
+        "/api/v1/auth/login",
+        json={"username": "rag_debug_user", "password": "secret123"},
+    )
+    assert login_response.status_code == 200
+    token = login_response.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    session_response = await client.post(
+        "/api/v1/chat/sessions",
+        json={"title": "RAG Lab Session"},
+        headers=headers,
+    )
+    assert session_response.status_code == 201
+    session_id = session_response.json()["id"]
+
+    async def fake_retrieve_context_with_trace(db, query, exhibit_id=None, top_k=5):
+        del db, exhibit_id, top_k
+        return ["mock context"], {
+            "dense": [{"document_id": "dense-1", "rank": 1, "score": 0.91}],
+            "sparse": [{"document_id": "sparse-1", "rank": 1, "score": 0.75}],
+            "rrf": [{"document_id": "rrf-1", "rank": 1, "score": 0.88}],
+            "rerank": [{"document_id": "rerank-1", "rank": 1, "score": 0.95}],
+            "final_context": [{"document_id": "final-1", "rank": 1, "content": query}],
+        }
+
+    async def fake_generate_answer(query, contexts):
+        del contexts
+        return f"answer:{query}"
+
+    monkeypatch.setattr(chat_api, "retrieve_context_with_trace", fake_retrieve_context_with_trace)
+    monkeypatch.setattr(chat_api, "generate_answer", fake_generate_answer)
+
+    response = await client.post(
+        "/api/v1/chat/ask-debug",
+        json={"session_id": session_id, "message": "四羊方尊有什么历史价值？"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["session_id"] == session_id
+    assert payload["answer"] == "answer:四羊方尊有什么历史价值？"
+    assert isinstance(payload["latency_ms"], int)
+    assert payload["latency_ms"] >= 0
+    assert set(payload["trace"].keys()) == {"dense", "sparse", "rrf", "rerank", "final_context"}
+    assert payload["trace"]["dense"][0]["document_id"] == "dense-1"
+    assert payload["trace"]["final_context"][0]["document_id"] == "final-1"

@@ -129,3 +129,73 @@ async def retrieve_candidates(
     logger.info("hybrid_retrieval", extra=metrics)
 
     return reranked
+
+
+def build_retrieval_trace(
+    dense_candidates: list[RetrievalCandidate],
+    sparse_candidates: list[RetrievalCandidate],
+    rrf_candidates: list[RetrievalCandidate],
+    rerank_candidates: list[RetrievalCandidate],
+) -> dict[str, list[dict[str, Any]]]:
+    def _serialize(candidates: list[RetrievalCandidate]) -> list[dict[str, Any]]:
+        return [
+            {
+                "document_id": candidate.document_id,
+                "rank": candidate.rank,
+                "score": float(candidate.score),
+                "source": candidate.source,
+                "content": candidate.content or None,
+            }
+            for candidate in candidates
+        ]
+
+    return {
+        "dense": _serialize(dense_candidates),
+        "sparse": _serialize(sparse_candidates),
+        "rrf": _serialize(rrf_candidates),
+        "rerank": _serialize(rerank_candidates),
+        "final_context": _serialize(rerank_candidates),
+    }
+
+
+async def retrieve_candidates_with_trace(
+    db,
+    query: str,
+    exhibit_id,
+    reranker: Reranker | None = None,
+) -> tuple[list[RetrievalCandidate], dict[str, list[dict[str, Any]]]]:
+    dense_task = dense_retrieve(
+        query=query,
+        exhibit_id=str(exhibit_id) if exhibit_id else None,
+        top_k=settings.rag_dense_top_k,
+    )
+    sparse_task = sparse_retrieve(
+        db=db,
+        query=query,
+        exhibit_id=str(exhibit_id) if exhibit_id else None,
+        top_k=settings.rag_sparse_top_k,
+    )
+    dense_result, sparse_result = await asyncio.gather(dense_task, sparse_task, return_exceptions=True)
+
+    dense_candidates: list[RetrievalCandidate] = []
+    sparse_candidates: list[RetrievalCandidate] = []
+    if not isinstance(dense_result, Exception):
+        dense_candidates = _as_dense_candidates(dense_result)
+    if not isinstance(sparse_result, Exception):
+        sparse_candidates = _as_sparse_candidates(sparse_result)
+
+    fused = rrf_fuse(dense_candidates, sparse_candidates, k=60)[: settings.rag_fusion_top_k]
+
+    current_reranker = reranker or HeuristicReranker()
+    try:
+        reranked = current_reranker.rerank(query=query, candidates=fused, top_n=settings.rag_rerank_top_n)
+    except Exception:
+        reranked = NoopReranker().rerank(query=query, candidates=fused, top_n=settings.rag_rerank_top_n)
+
+    trace = build_retrieval_trace(
+        dense_candidates=dense_candidates,
+        sparse_candidates=sparse_candidates,
+        rrf_candidates=fused,
+        rerank_candidates=reranked,
+    )
+    return reranked, trace

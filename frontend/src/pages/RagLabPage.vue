@@ -80,6 +80,7 @@ const currentTrace = ref(EMPTY_TRACE)
 const runHistory = ref([])
 const comparisonVisible = ref(false)
 const activeRequestId = ref(null)
+const chatSessionId = ref(null)
 const isRunning = computed(() => runDraft.value?.status === 'running')
 
 const comparisonLeftRun = computed(() => runHistory.value[0] ?? null)
@@ -224,9 +225,10 @@ async function handleQuestionSubmit(payload) {
 
   try {
     const experimentResult = await runRagExperiment({
-      query: runRecord.query,
-      templateId: runRecord.templateId
+      session_id: chatSessionId.value,
+      message: runRecord.query
     })
+    chatSessionId.value = experimentResult?.session_id ?? chatSessionId.value
     const normalizedTrace = normalizePageTrace(experimentResult?.trace)
     const traceAvailable = hasAnyTraceRows(normalizedTrace)
     const nextRunResult = {

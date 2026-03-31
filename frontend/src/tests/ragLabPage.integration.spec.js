@@ -39,8 +39,8 @@ describe('RagLabPage integration', () => {
     await wrapper.vm.$nextTick()
 
     expect(runRagExperiment).toHaveBeenCalledWith({
-      query: '四羊方尊有什么历史价值？',
-      templateId: null
+      session_id: null,
+      message: '四羊方尊有什么历史价值？'
     })
     expect(wrapper.get('[data-test="run-answer"]').text()).toContain('四羊方尊是商代晚期青铜礼器。')
     expect(wrapper.get('[data-test="run-history"]').text()).toContain('四羊方尊有什么历史价值？')

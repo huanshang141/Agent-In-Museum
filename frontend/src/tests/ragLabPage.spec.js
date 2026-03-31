@@ -42,6 +42,7 @@ describe('RagLabPage', () => {
 
   it('captures and renders latest submitted payload from workbench', async () => {
     runRagExperiment.mockResolvedValue({
+      session_id: 'session-ui-1',
       answer: '四羊方尊是商代晚期青铜礼器。',
       latency_ms: 320,
       trace: {
@@ -65,6 +66,7 @@ describe('RagLabPage', () => {
 
   it('shows preview trace stage data after normal submit flow', async () => {
     runRagExperiment.mockResolvedValue({
+      session_id: 'session-ui-2',
       answer: '青铜器纹饰兼具礼制与图腾象征。',
       latency_ms: 280,
       trace: {
@@ -87,6 +89,7 @@ describe('RagLabPage', () => {
 
   it('prefers provided trace over preview trace', async () => {
     runRagExperiment.mockResolvedValue({
+      session_id: 'session-ui-3',
       answer: '使用了服务端结果',
       latency_ms: 240,
       trace: {
@@ -133,6 +136,7 @@ describe('RagLabPage', () => {
     await wrapper.get('[data-test="submit-btn"]').trigger('click')
 
     second.resolve({
+      session_id: 'session-ui-4',
       answer: '第二次回答',
       latency_ms: 150,
       trace: {
@@ -146,6 +150,7 @@ describe('RagLabPage', () => {
     await flushUi(wrapper)
 
     first.resolve({
+      session_id: 'session-ui-4',
       answer: '第一次回答（过期）',
       latency_ms: 500,
       trace: {
@@ -185,6 +190,7 @@ describe('RagLabPage', () => {
     await wrapper.get('[data-test="submit-btn"]').trigger('click')
 
     second.resolve({
+      session_id: 'session-ui-5',
       answer: '后发请求成功',
       latency_ms: 120,
       trace: {
@@ -211,5 +217,52 @@ describe('RagLabPage', () => {
     const activeRun = wrapper.vm.runHistory.find((run) => run.query === '后发请求')
     expect(activeRun.status).toBe('success')
     expect(activeRun.answer).toBe('后发请求成功')
+  })
+
+  it('reuses chat session id after first successful submission', async () => {
+    runRagExperiment
+      .mockResolvedValueOnce({
+        session_id: 'session-reuse-1',
+        answer: 'first',
+        latency_ms: 100,
+        trace: {
+          dense: [],
+          sparse: [],
+          rrf: [],
+          rerank: [],
+          final_context: []
+        }
+      })
+      .mockResolvedValueOnce({
+        session_id: 'session-reuse-1',
+        answer: 'second',
+        latency_ms: 120,
+        trace: {
+          dense: [],
+          sparse: [],
+          rrf: [],
+          rerank: [],
+          final_context: []
+        }
+      })
+
+    const wrapper = mount(RagLabPage)
+
+    await wrapper.get('textarea').setValue('第一次提问')
+    await wrapper.get('[data-test="submit-btn"]').trigger('click')
+    await flushUi(wrapper)
+
+    await wrapper.get('textarea').setValue('第二次提问')
+    await wrapper.get('[data-test="submit-btn"]').trigger('click')
+    await flushUi(wrapper)
+
+    expect(runRagExperiment).toHaveBeenNthCalledWith(1, {
+      session_id: null,
+      message: '第一次提问'
+    })
+    expect(runRagExperiment).toHaveBeenNthCalledWith(2, {
+      session_id: 'session-reuse-1',
+      message: '第二次提问'
+    })
   })
 })
