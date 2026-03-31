@@ -1,6 +1,10 @@
 import pytest
+from sqlalchemy import select
 
+from app.models.document import Document
+from app.models.exhibit import Exhibit
 from app.services.rag import generate_answer, retrieve_context
+from app.services.retrieval_types import RetrievalCandidate
 
 
 @pytest.mark.asyncio
@@ -21,11 +25,11 @@ async def test_generate_answer_falls_back_when_llm_fails(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_retrieve_context_returns_empty_when_embed_query_times_out(monkeypatch):
-    async def failing_embed_query(_query):
-        raise TimeoutError("embedding timeout")
+async def test_retrieve_context_returns_empty_when_retriever_times_out(monkeypatch):
+    async def failing_retrieve_candidates(*_args, **_kwargs):
+        raise TimeoutError("retriever timeout")
 
-    monkeypatch.setattr("app.services.rag.embed_query", failing_embed_query)
+    monkeypatch.setattr("app.services.rag.retrieve_candidates", failing_retrieve_candidates)
 
     contexts = await retrieve_context(db=None, query="请介绍青铜器")
 
@@ -56,3 +60,38 @@ async def test_generate_answer_builds_llm_via_factory(monkeypatch):
 
     assert called["factory"] is True
     assert answer == "factory answer"
+
+
+@pytest.mark.asyncio
+async def test_retrieve_context_uses_hybrid_candidates(monkeypatch, db_session):
+    exhibit = Exhibit(name="四羊方尊", hall="青铜馆", description="展品")
+    db_session.add(exhibit)
+    await db_session.commit()
+    await db_session.refresh(exhibit)
+
+    parent = Document(exhibit_id=exhibit.id, level=1, parent_id=None, content="商代晚期青铜礼器背景。")
+    db_session.add(parent)
+    await db_session.flush()
+
+    child = Document(exhibit_id=exhibit.id, level=2, parent_id=parent.id, content="四羊方尊是商代晚期青铜礼器。")
+    db_session.add(child)
+    await db_session.commit()
+    await db_session.refresh(child)
+
+    async def fake_retrieve_candidates(db, query: str, exhibit_id, reranker=None):
+        del db, query, exhibit_id, reranker
+        return [
+            RetrievalCandidate(document_id=str(child.id), source="rrf", rank=1, score=0.9),
+        ]
+
+    monkeypatch.setattr("app.services.rag.retrieve_candidates", fake_retrieve_candidates)
+
+    contexts = await retrieve_context(db=db_session, query="请介绍四羊方尊", exhibit_id=exhibit.id)
+
+    assert child.content in contexts
+    assert parent.content in contexts
+    assert contexts.count(parent.content) == 1
+
+    # ensure DB still queryable in test transaction
+    result = await db_session.execute(select(Document).where(Document.exhibit_id == exhibit.id))
+    assert result.scalars().all()

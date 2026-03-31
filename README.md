@@ -6,6 +6,26 @@ MuseAI is an AI-powered museum guide backend service built with FastAPI.
 It provides JWT-authenticated multi-user sessions and a RAG-based Q&A flow
 for exhibit navigation.
 
+## Retrieval Pipeline (Phase 2)
+
+- Three-level hierarchical sliding-window chunking (`L1/L2/L3`)
+  - Default windows/overlaps: `1200/240`, `420/100`, `160/40`
+- Tiered storage strategy
+  - `L1/L2` persisted in PostgreSQL `documents` with parent-child links
+  - `L3` embedded and indexed in Milvus, mapped back to owning `L2`
+- Hybrid retrieval for Q&A
+  - Dense retrieval from Milvus + sparse retrieval from PostgreSQL FTS (BM25-style ranking)
+  - RRF fusion followed by pluggable rerank (`Noop` and `Heuristic` implementations)
+
+### Default Retrieval Tuning
+
+- `RAG_DENSE_TOP_K=24`
+- `RAG_SPARSE_TOP_K=24`
+- `RAG_FUSION_TOP_K=30`
+- `RAG_RERANK_TOP_N=12`
+
+These values target a balanced relevance/latency profile and can be overridden via `.env`.
+
 ## Tech Stack
 
 - FastAPI + SQLAlchemy (async)
@@ -82,5 +102,6 @@ Run lint + tests:
 
 ```bash
 uv run ruff check app tests scripts
+uv run ruff format --check .
 uv run pytest tests/ -v --cov=app --cov-report=term-missing
 ```

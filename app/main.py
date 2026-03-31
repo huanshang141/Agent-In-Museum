@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.services.milvus import create_collection_if_not_exists
+from app.services.sparse_retrieval import ensure_sparse_index
 
 DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173,http://127.0.0.1:3000"
 
@@ -14,9 +15,15 @@ DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://localhost:5173,http://127.0
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
+        await ensure_sparse_index()
+    except Exception as exc:
+        raise RuntimeError("Sparse retrieval bootstrap failed during startup") from exc
+
+    try:
         await asyncio.to_thread(create_collection_if_not_exists)
     except Exception as exc:
         raise RuntimeError("Milvus bootstrap failed during startup") from exc
+
     yield
 
 
