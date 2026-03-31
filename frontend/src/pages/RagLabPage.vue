@@ -79,6 +79,7 @@ const runResult = ref(null)
 const currentTrace = ref(EMPTY_TRACE)
 const runHistory = ref([])
 const comparisonVisible = ref(false)
+const activeRequestId = ref(null)
 const isRunning = computed(() => runDraft.value?.status === 'running')
 
 const comparisonLeftRun = computed(() => runHistory.value[0] ?? null)
@@ -209,6 +210,7 @@ function replaceHistoryRecord(id, patch) {
 
 async function handleQuestionSubmit(payload) {
   const runRecord = buildHistoryRecord(payload)
+  activeRequestId.value = runRecord.id
   runDraft.value = {
     id: runRecord.id,
     query: runRecord.query,
@@ -225,6 +227,10 @@ async function handleQuestionSubmit(payload) {
       query: runRecord.query,
       templateId: runRecord.templateId
     })
+    if (activeRequestId.value !== runRecord.id) {
+      return
+    }
+
     const normalizedTrace = normalizePageTrace(experimentResult?.trace)
     const traceAvailable = hasAnyTraceRows(normalizedTrace)
 
@@ -244,6 +250,10 @@ async function handleQuestionSubmit(payload) {
     })
     runDraft.value = { ...runDraft.value, status: 'success' }
   } catch (error) {
+    if (activeRequestId.value !== runRecord.id) {
+      return
+    }
+
     runResult.value = {
       answer: '请求失败，请检查后端服务状态或接口地址。',
       latency_ms: 0,
