@@ -227,46 +227,51 @@ async function handleQuestionSubmit(payload) {
       query: runRecord.query,
       templateId: runRecord.templateId
     })
-    if (activeRequestId.value !== runRecord.id) {
-      return
-    }
-
     const normalizedTrace = normalizePageTrace(experimentResult?.trace)
     const traceAvailable = hasAnyTraceRows(normalizedTrace)
-
-    runResult.value = {
+    const nextRunResult = {
       answer: String(experimentResult?.answer ?? '').trim(),
       latency_ms: typeof experimentResult?.latency_ms === 'number' ? experimentResult.latency_ms : 0,
       trace: normalizedTrace,
       trace_available: traceAvailable
     }
 
-    currentTrace.value = traceAvailable ? normalizedTrace : EMPTY_TRACE
     replaceHistoryRecord(runRecord.id, {
-      answer: runResult.value.answer,
-      latency_ms: runResult.value.latency_ms,
+      answer: nextRunResult.answer,
+      latency_ms: nextRunResult.latency_ms,
       status: 'success',
       trace_available: traceAvailable
     })
-    runDraft.value = { ...runDraft.value, status: 'success' }
-  } catch (error) {
+
     if (activeRequestId.value !== runRecord.id) {
       return
     }
 
-    runResult.value = {
+    runResult.value = nextRunResult
+
+    currentTrace.value = traceAvailable ? normalizedTrace : EMPTY_TRACE
+    runDraft.value = { ...runDraft.value, status: 'success' }
+  } catch (error) {
+    const failedRunResult = {
       answer: '请求失败，请检查后端服务状态或接口地址。',
       latency_ms: 0,
       trace: EMPTY_TRACE,
       trace_available: false
     }
-    currentTrace.value = EMPTY_TRACE
+
     replaceHistoryRecord(runRecord.id, {
-      answer: runResult.value.answer,
+      answer: failedRunResult.answer,
       latency_ms: 0,
       status: 'failed',
       trace_available: false
     })
+
+    if (activeRequestId.value !== runRecord.id) {
+      return
+    }
+
+    runResult.value = failedRunResult
+    currentTrace.value = EMPTY_TRACE
     runDraft.value = { ...runDraft.value, status: 'failed' }
   }
 }
