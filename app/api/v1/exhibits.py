@@ -1,7 +1,8 @@
 import uuid
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.deps import CurrentUser, DBSession
 from app.models.exhibit import Exhibit
@@ -11,8 +12,12 @@ router = APIRouter(prefix="/exhibits", tags=["exhibits"])
 
 
 @router.get("/", response_model=list[ExhibitResponse])
-async def list_exhibits(db: DBSession, skip: int = 0, limit: int = 100):
-    result = await db.execute(select(Exhibit).offset(skip).limit(limit))
+async def list_exhibits(
+    db: DBSession,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=100),
+):
+    result = await db.execute(select(Exhibit).order_by(Exhibit.created_at, Exhibit.id).offset(skip).limit(limit))
     return result.scalars().all()
 
 
@@ -29,6 +34,10 @@ async def get_exhibit(exhibit_id: uuid.UUID, db: DBSession):
 async def create_exhibit(exhibit_in: ExhibitCreate, db: DBSession, current_user: CurrentUser):
     exhibit = Exhibit(**exhibit_in.model_dump())
     db.add(exhibit)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as err:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid exhibit data") from err
     await db.refresh(exhibit)
     return exhibit
