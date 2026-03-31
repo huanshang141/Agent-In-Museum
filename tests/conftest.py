@@ -1,6 +1,6 @@
+import sys
 from collections.abc import AsyncGenerator
 from pathlib import Path
-import sys
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -12,8 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app.main as main_module
 import app.models.user  # noqa: F401
-from app.core import security
-from app.core import deps
+from app.core import deps, security
 from app.database import Base
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
@@ -42,6 +41,10 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
         async with TestingSessionLocal() as session:
             yield session
 
+    original_pwd_context = security.pwd_context
+    original_create_collection = main_module.create_collection_if_not_exists
+    original_overrides = dict(main_module.app.dependency_overrides)
+
     security.pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
     main_module.create_collection_if_not_exists = lambda: None
     main_module.app.dependency_overrides[deps.get_db] = override_get_db
@@ -50,4 +53,7 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
     async with AsyncClient(transport=transport, base_url="http://test") as async_client:
         yield async_client
 
+    security.pwd_context = original_pwd_context
+    main_module.create_collection_if_not_exists = original_create_collection
     main_module.app.dependency_overrides.clear()
+    main_module.app.dependency_overrides.update(original_overrides)
