@@ -50,6 +50,17 @@ class Settings(BaseSettings):
     embedding_ollama_base_url: str = "http://localhost:11434"
     embedding_ollama_model: str = "nomic-embed-text"
 
+    rag_l1_window: int = 1200
+    rag_l1_overlap: int = 240
+    rag_l2_window: int = 420
+    rag_l2_overlap: int = 100
+    rag_l3_window: int = 160
+    rag_l3_overlap: int = 40
+    rag_dense_top_k: int = 24
+    rag_sparse_top_k: int = 24
+    rag_fusion_top_k: int = 30
+    rag_rerank_top_n: int = 12
+
     @property
     def embedding_vector_dimension(self) -> int:
         """获取当前配置embedding模型的向量维度"""
