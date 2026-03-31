@@ -1,16 +1,13 @@
-from langchain_openai import OpenAIEmbeddings
-
 from app.config import get_settings
-
-settings = get_settings()
+from app.providers.factory import build_embedding_client
 
 _embeddings = None
 
 
-def get_embeddings() -> OpenAIEmbeddings:
+def get_embeddings():
     global _embeddings
     if _embeddings is None:
-        _embeddings = OpenAIEmbeddings(api_key=settings.openai_api_key, model=settings.openai_embedding_model)
+        _embeddings = build_embedding_client(get_settings())
     return _embeddings
 
 

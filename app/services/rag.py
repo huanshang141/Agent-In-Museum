@@ -1,12 +1,12 @@
 import asyncio
 import uuid
 
-from langchain_openai import ChatOpenAI
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models.document import Document
+from app.providers.factory import build_llm_client
 from app.services.embedding import embed_query
 from app.services.milvus import COLLECTION_NAME, get_milvus_client, insert_vectors, search_vectors
 
@@ -20,10 +20,10 @@ def _delete_vector_by_id_sync(vector_id: str) -> None:
     client.delete(collection_name=COLLECTION_NAME, ids=[vector_id])
 
 
-def get_llm() -> ChatOpenAI:
+def get_llm():
     global _llm
     if _llm is None:
-        _llm = ChatOpenAI(api_key=settings.openai_api_key, model=settings.openai_chat_model)
+        _llm = build_llm_client(settings)
     return _llm
 
 
