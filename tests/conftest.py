@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app.main as main_module
 import app.models.user  # noqa: F401
-from app.core import deps, security
+from app.core import deps
 from app.database import Base
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
