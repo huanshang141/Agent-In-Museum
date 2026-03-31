@@ -34,24 +34,10 @@
     </el-header>
     
     <el-main class="app-main">
-      <div class="page-switch">
-        <button
-          type="button"
-          class="page-switch-btn"
-          :class="{ active: activePage === 'api' }"
-          @click="activePage = 'api'"
-        >
-          API测试
-        </button>
-        <button
-          type="button"
-          class="page-switch-btn"
-          :class="{ active: activePage === 'rag-lab' }"
-          @click="activePage = 'rag-lab'"
-        >
-          RAG实验台
-        </button>
-      </div>
+      <el-radio-group v-model="activePage" class="page-switch">
+        <el-radio-button value="api">API测试</el-radio-button>
+        <el-radio-button value="rag-lab">RAG实验台</el-radio-button>
+      </el-radio-group>
 
       <template v-if="activePage === 'api'">
         <el-tabs v-model="activeTab" type="border-card">
@@ -168,24 +154,7 @@ body {
 
 .page-switch {
   display: flex;
-  gap: 8px;
   margin-bottom: 16px;
-}
-
-.page-switch-btn {
-  border: 1px solid #dcdfe6;
-  background: #fff;
-  color: #606266;
-  border-radius: 4px;
-  padding: 6px 12px;
-  cursor: pointer;
-  font-size: 14px;
-}
-
-.page-switch-btn.active {
-  color: #fff;
-  border-color: #409eff;
-  background: #409eff;
 }
 
 .endpoints-list {
