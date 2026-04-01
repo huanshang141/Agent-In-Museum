@@ -180,3 +180,24 @@ async def test_retrieve_candidates_falls_back_to_noop_when_selected_provider_fai
 
     assert len(out) == 1
     assert out[0].document_id == dense_doc_id
+
+
+@pytest.mark.asyncio
+async def test_retrieve_candidates_falls_back_to_noop_on_invalid_provider_override(monkeypatch) -> None:
+    dense_doc_id = str(uuid.uuid4())
+
+    async def fake_dense_retrieve(query: str, exhibit_id: str | None, top_k: int):
+        del query, exhibit_id, top_k
+        return [DenseHit(document_id=dense_doc_id, score=0.95)]
+
+    async def fake_sparse_retrieve(db, query: str, exhibit_id: str | None, top_k: int):
+        del db, query, exhibit_id, top_k
+        return []
+
+    monkeypatch.setattr("app.services.retriever.dense_retrieve", fake_dense_retrieve)
+    monkeypatch.setattr("app.services.retriever.sparse_retrieve", fake_sparse_retrieve)
+
+    out = await retrieve_candidates(db=None, query="四羊方尊", exhibit_id=None, rerank_provider="invalid-provider")
+
+    assert len(out) == 1
+    assert out[0].document_id == dense_doc_id

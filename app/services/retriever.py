@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.services.dense_retrieval import dense_retrieve
 from app.services.fusion import rrf_fuse
-from app.services.rerank import NoopReranker, Reranker, create_reranker
+from app.services.rerank import NoopReranker, Reranker, RerankProvider, create_reranker
 from app.services.retrieval_types import RetrievalCandidate
 from app.services.sparse_retrieval import sparse_retrieve
 
@@ -65,7 +65,7 @@ async def retrieve_candidates(
     query: str,
     exhibit_id: UUID | None,
     reranker: Reranker | None = None,
-    rerank_provider: str | None = None,
+    rerank_provider: RerankProvider | None = None,
 ) -> list[RetrievalCandidate]:
     total_start = time.perf_counter()
 
@@ -106,9 +106,9 @@ async def retrieve_candidates(
     rrf_ms = int((time.perf_counter() - rrf_start) * 1000)
 
     rerank_start = time.perf_counter()
-    current_reranker = reranker or create_reranker(settings, provider=rerank_provider)
     selected_provider = rerank_provider or settings.rerank_provider
     try:
+        current_reranker = reranker or create_reranker(settings, provider=rerank_provider)
         reranked = await asyncio.to_thread(
             current_reranker.rerank,
             query,
@@ -116,7 +116,10 @@ async def retrieve_candidates(
             settings.rag_rerank_top_n,
         )
     except Exception as exc:
-        logger.warning("hybrid_retrieve_rerank_failed", extra={"error": str(exc)})
+        logger.warning(
+            "hybrid_retrieve_rerank_failed",
+            extra={"error": str(exc), "rerank_provider": selected_provider},
+        )
         reranked = await asyncio.to_thread(
             NoopReranker().rerank,
             query,
@@ -179,7 +182,7 @@ async def retrieve_candidates_with_trace(
     query: str,
     exhibit_id: UUID | None,
     reranker: Reranker | None = None,
-    rerank_provider: str | None = None,
+    rerank_provider: RerankProvider | None = None,
 ) -> tuple[list[RetrievalCandidate], dict[str, list[dict[str, Any]]]]:
     dense_task = dense_retrieve(
         query=query,
@@ -203,8 +206,8 @@ async def retrieve_candidates_with_trace(
 
     fused = rrf_fuse(dense_candidates, sparse_candidates, k=60)[: settings.rag_fusion_top_k]
 
-    current_reranker = reranker or create_reranker(settings, provider=rerank_provider)
     try:
+        current_reranker = reranker or create_reranker(settings, provider=rerank_provider)
         reranked = await asyncio.to_thread(
             current_reranker.rerank,
             query,
