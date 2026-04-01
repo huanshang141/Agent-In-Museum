@@ -64,6 +64,47 @@ describe('RagLabPage', () => {
     expect(wrapper.get('[data-test="latest-submission"]').text()).toContain('templateId')
   })
 
+  it('forwards rerank config to experiment call and persists it in UI', async () => {
+    runRagExperiment.mockResolvedValue({
+      session_id: 'session-rerank-1',
+      answer: '重排配置已生效',
+      latency_ms: 210,
+      trace: {
+        dense: [],
+        sparse: [],
+        rrf: [],
+        rerank: [],
+        final_context: []
+      }
+    })
+
+    const wrapper = mount(RagLabPage)
+
+    const rerankConfig = {
+      provider: 'cohere',
+      model: 'rerank-v3.5',
+      top_k: 6,
+      score_threshold: 0.25
+    }
+
+    wrapper.findComponent(QuestionWorkbench).vm.$emit('submit', {
+      query: '兵马俑的考古价值是什么？',
+      templateId: 'museum-default',
+      rerankConfig
+    })
+
+    await flushUi(wrapper)
+
+    expect(runRagExperiment).toHaveBeenCalledWith({
+      session_id: null,
+      message: '兵马俑的考古价值是什么？',
+      rerank_config: rerankConfig
+    })
+    expect(wrapper.get('[data-test="latest-submission"]').text()).toContain('rerankConfig')
+    expect(wrapper.get('[data-test="run-answer"]').text()).toContain('cohere')
+    expect(wrapper.get('[data-test="run-history"]').text()).toContain('cohere')
+  })
+
   it('shows preview trace stage data after normal submit flow', async () => {
     runRagExperiment.mockResolvedValue({
       session_id: 'session-ui-2',
@@ -256,14 +297,20 @@ describe('RagLabPage', () => {
     await wrapper.get('[data-test="submit-btn"]').trigger('click')
     await flushUi(wrapper)
 
-    expect(runRagExperiment).toHaveBeenNthCalledWith(1, {
-      session_id: null,
-      message: '第一次提问'
-    })
-    expect(runRagExperiment).toHaveBeenNthCalledWith(2, {
-      session_id: 'session-reuse-1',
-      message: '第二次提问'
-    })
+    expect(runRagExperiment).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        session_id: null,
+        message: '第一次提问'
+      })
+    )
+    expect(runRagExperiment).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        session_id: 'session-reuse-1',
+        message: '第二次提问'
+      })
+    )
   })
 
   it('does not let stale response override active chat session id', async () => {
@@ -311,9 +358,12 @@ describe('RagLabPage', () => {
     await wrapper.get('[data-test="submit-btn"]').trigger('click')
     await flushUi(wrapper)
 
-    expect(runRagExperiment).toHaveBeenNthCalledWith(3, {
-      session_id: 'session-new',
-      message: '第三次提问'
-    })
+    expect(runRagExperiment).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
+        session_id: 'session-new',
+        message: '第三次提问'
+      })
+    )
   })
 })

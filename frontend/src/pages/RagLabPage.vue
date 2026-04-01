@@ -20,6 +20,7 @@
       <p v-else class="answer-text muted">提交问题后将在这里展示最终回答。</p>
 
       <p v-if="runResult" class="result-meta">延迟: {{ runResult.latency_ms }}ms</p>
+      <p v-if="runDraft" class="result-meta">重排配置: {{ formatRerankSummary(runDraft.rerankConfig) }}</p>
       <p v-if="showTraceFallback" class="trace-fallback" data-test="trace-fallback">
         Trace unavailable: 调试链路暂不可用，已回退为基础问答结果。
       </p>
@@ -44,6 +45,7 @@
         <li v-for="run in runHistory" :key="run.id">
           <strong>{{ run.query }}</strong>
           <span> · {{ formatTime(run.submitted_at) }}</span>
+          <span> · {{ formatRerankSummary(run.rerankConfig) }}</span>
           <el-tag v-if="run.status === 'running'" size="small" effect="plain" type="warning">运行中</el-tag>
           <el-tag v-else-if="run.status === 'failed'" size="small" effect="plain" type="danger">失败</el-tag>
           <el-tag v-else size="small" effect="plain" type="success">完成</el-tag>
@@ -94,6 +96,7 @@ const latestSubmission = computed(() => {
   return {
     query: runDraft.value.query,
     templateId: runDraft.value.templateId,
+    rerankConfig: runDraft.value.rerankConfig,
     answer: runResult.value?.answer ?? `回答预览：${runDraft.value.query}`,
     latency_ms: runResult.value?.latency_ms ?? 0,
     submitted_at: runDraft.value.submitted_at,
@@ -184,18 +187,35 @@ function formatTime(timestamp) {
 function buildHistoryRecord(payload) {
   const query = String(payload?.query ?? '').trim()
   const templateId = payload?.templateId ?? null
+  const rerankConfig = payload?.rerankConfig ?? null
   const submitted_at = new Date().toISOString()
 
   return {
     id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
     query,
     templateId,
+    rerankConfig,
     answer: `回答预览：${query}`,
     latency_ms: 0,
     submitted_at,
     status: 'running',
     trace_available: null
   }
+}
+
+function formatRerankSummary(rerankConfig) {
+  if (!rerankConfig || typeof rerankConfig !== 'object') {
+    return '重排: 未配置'
+  }
+
+  const provider = String(rerankConfig.provider ?? 'unknown').trim() || 'unknown'
+  const model = String(rerankConfig.model ?? '').trim()
+  const topK = Number.isFinite(rerankConfig.top_k) ? `top_k=${rerankConfig.top_k}` : ''
+  const threshold =
+    typeof rerankConfig.score_threshold === 'number' ? `threshold=${rerankConfig.score_threshold}` : ''
+  const details = [model, topK, threshold].filter(Boolean).join(', ')
+
+  return details ? `重排: ${provider} (${details})` : `重排: ${provider}`
 }
 
 function openComparison() {
@@ -216,6 +236,7 @@ async function handleQuestionSubmit(payload) {
     id: runRecord.id,
     query: runRecord.query,
     templateId: runRecord.templateId,
+    rerankConfig: runRecord.rerankConfig,
     submitted_at: runRecord.submitted_at,
     status: 'running'
   }
@@ -226,7 +247,8 @@ async function handleQuestionSubmit(payload) {
   try {
     const experimentResult = await runRagExperiment({
       session_id: chatSessionId.value,
-      message: runRecord.query
+      message: runRecord.query,
+      rerank_config: runRecord.rerankConfig
     })
     const nextSessionId = experimentResult?.session_id ?? chatSessionId.value
     const normalizedTrace = normalizePageTrace(experimentResult?.trace)
