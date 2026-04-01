@@ -61,6 +61,17 @@ class Settings(BaseSettings):
     rag_fusion_top_k: int = 30
     rag_rerank_top_n: int = 12
 
+    rerank_provider: str = "heuristic"
+    rerank_return_documents: bool = True
+    rerank_vllm_base_url: str = "http://localhost:8000"
+    rerank_vllm_model: str = "Qwen/Qwen3-Reranker-8B"
+    rerank_vllm_timeout: float = 3.0
+    rerank_vllm_endpoint: str = "/v1/rerank"
+    rerank_siliconflow_base_url: str = "https://api.siliconflow.cn"
+    rerank_siliconflow_api_key: str = ""
+    rerank_siliconflow_model: str = "BAAI/bge-reranker-v2-m3"
+    rerank_siliconflow_timeout: float = 3.0
+
     @property
     def embedding_vector_dimension(self) -> int:
         """获取当前配置embedding模型的向量维度"""

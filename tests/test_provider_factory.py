@@ -11,6 +11,20 @@ def test_settings_default_embedding_provider_is_ollama():
     assert settings.embedding_provider == "ollama"
 
 
+def test_settings_default_rerank_provider_configuration():
+    settings = Settings()
+    assert settings.rerank_provider == "heuristic"
+    assert settings.rerank_return_documents is True
+    assert settings.rerank_vllm_base_url == "http://localhost:8000"
+    assert settings.rerank_vllm_model == "Qwen/Qwen3-Reranker-8B"
+    assert settings.rerank_vllm_timeout == 3.0
+    assert settings.rerank_vllm_endpoint == "/v1/rerank"
+    assert settings.rerank_siliconflow_base_url == "https://api.siliconflow.cn"
+    assert settings.rerank_siliconflow_api_key == ""
+    assert settings.rerank_siliconflow_model == "BAAI/bge-reranker-v2-m3"
+    assert settings.rerank_siliconflow_timeout == 3.0
+
+
 def test_build_llm_client_openai_compatible_uses_config():
     settings = SimpleNamespace(
         llm_provider="openai_compatible",
