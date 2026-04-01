@@ -53,13 +53,42 @@ function isEndpointUnavailableError(error) {
   return status === 404 || status === 405
 }
 
+function normalizeRerankConfig(rerankConfig) {
+  if (!rerankConfig || typeof rerankConfig !== 'object') {
+    return {}
+  }
+
+  const provider = String(rerankConfig.provider ?? '').trim()
+  const model = String(rerankConfig.model ?? '').trim()
+  const topN = rerankConfig.top_n
+  const timeoutMs = rerankConfig.timeout_ms
+
+  const normalized = {}
+
+  if (provider && provider !== 'auto') {
+    normalized.rerank_provider = provider
+  }
+  if (model) {
+    normalized.rerank_model = model
+  }
+  if (Number.isFinite(topN)) {
+    normalized.rerank_top_n = topN
+  }
+  if (Number.isFinite(timeoutMs)) {
+    normalized.rerank_timeout_ms = timeoutMs
+  }
+
+  return normalized
+}
+
 export async function runRagExperiment(data) {
   const message = extractMessage(data)
   if (!message) {
     throw new Error('Message is required')
   }
   const session_id = await ensureSessionId(data)
-  const payload = { session_id, message }
+  const rerankPayload = normalizeRerankConfig(data?.rerank_config)
+  const payload = { session_id, message, ...rerankPayload }
 
   try {
     const responsePayload = await request({

@@ -80,21 +80,72 @@ describe('runRagExperiment', () => {
       .mockRejectedValueOnce({ response: { status: 404 } })
       .mockResolvedValueOnce({ answer: 'fallback answer' })
 
-    const payload = { message: 'hello' }
+    const payload = {
+      message: 'hello',
+      rerank_config: {
+        provider: 'cohere',
+        model: 'rerank-v3.5',
+        top_n: 5,
+        timeout_ms: 1200
+      }
+    }
     const result = await runRagExperiment(payload)
 
     expect(request).toHaveBeenNthCalledWith(2, {
       method: 'POST',
       url: '/api/v1/chat/ask-debug',
-      data: { session_id: 'session-2', message: 'hello' },
+      data: {
+        session_id: 'session-2',
+        message: 'hello',
+        rerank_provider: 'cohere',
+        rerank_model: 'rerank-v3.5',
+        rerank_top_n: 5,
+        rerank_timeout_ms: 1200
+      },
       suppressErrorToast: true
     })
     expect(request).toHaveBeenNthCalledWith(3, {
       method: 'POST',
       url: '/api/v1/chat/ask',
-      data: { session_id: 'session-2', message: 'hello' }
+      data: {
+        session_id: 'session-2',
+        message: 'hello',
+        rerank_provider: 'cohere',
+        rerank_model: 'rerank-v3.5',
+        rerank_top_n: 5,
+        rerank_timeout_ms: 1200
+      }
     })
     expect(result.trace).toEqual(EMPTY_TRACE)
+  })
+
+  it('omits rerank_provider when provider is auto', async () => {
+    vi.mocked(request)
+      .mockResolvedValueOnce({ id: 'session-6' })
+      .mockResolvedValueOnce({ session_id: 'session-6', answer: 'debug answer', trace: EMPTY_TRACE })
+
+    await runRagExperiment({
+      message: 'hello',
+      rerank_config: {
+        provider: 'auto',
+        model: 'rerank-v3.5',
+        top_n: 3,
+        timeout_ms: 800
+      }
+    })
+
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'POST',
+      url: '/api/v1/chat/ask-debug',
+      data: {
+        session_id: 'session-6',
+        message: 'hello',
+        rerank_model: 'rerank-v3.5',
+        rerank_top_n: 3,
+        rerank_timeout_ms: 800
+      },
+      suppressErrorToast: true
+    })
   })
 
   it('falls back to ask endpoint on 405', async () => {
