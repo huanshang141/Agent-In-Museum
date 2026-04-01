@@ -118,6 +118,58 @@ async def test_ask_debug_passes_rerank_provider(client, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_ask_passes_rerank_provider(client, monkeypatch):
+    register_response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "username": "rerank_provider_ask_user",
+            "email": "rerank_provider_ask_user@example.com",
+            "password": "secret123",
+        },
+    )
+    assert register_response.status_code == 201
+
+    login_response = await client.post(
+        "/api/v1/auth/login",
+        json={"username": "rerank_provider_ask_user", "password": "secret123"},
+    )
+    assert login_response.status_code == 200
+    token = login_response.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    session_response = await client.post(
+        "/api/v1/chat/sessions",
+        json={"title": "Rerank Provider Ask Session"},
+        headers=headers,
+    )
+    assert session_response.status_code == 201
+    session_id = session_response.json()["id"]
+
+    captured = {"rerank_provider": None}
+
+    async def fake_retrieve_context(db, query, exhibit_id=None, top_k=5, rerank_provider=None):
+        del db, query, exhibit_id, top_k
+        captured["rerank_provider"] = rerank_provider
+        return ["mock context"]
+
+    async def fake_generate_answer(query, contexts):
+        del query, contexts
+        return "ok"
+
+    monkeypatch.setattr(chat_api, "retrieve_context", fake_retrieve_context)
+    monkeypatch.setattr(chat_api, "generate_answer", fake_generate_answer)
+
+    response = await client.post(
+        "/api/v1/chat/ask",
+        json={"session_id": session_id, "message": "问答", "rerank_provider": "vllm"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert captured["rerank_provider"] == "vllm"
+
+
+@pytest.mark.asyncio
 async def test_ask_debug_invalid_rerank_provider_returns_422(client):
     register_response = await client.post(
         "/api/v1/auth/register",

@@ -206,6 +206,7 @@ async def retrieve_candidates_with_trace(
 
     fused = rrf_fuse(dense_candidates, sparse_candidates, k=60)[: settings.rag_fusion_top_k]
 
+    selected_provider = rerank_provider or settings.rerank_provider
     try:
         current_reranker = reranker or create_reranker(settings, provider=rerank_provider)
         reranked = await asyncio.to_thread(
@@ -214,7 +215,11 @@ async def retrieve_candidates_with_trace(
             fused,
             settings.rag_rerank_top_n,
         )
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "hybrid_retrieve_rerank_failed",
+            extra={"error": str(exc), "rerank_provider": selected_provider},
+        )
         reranked = await asyncio.to_thread(
             NoopReranker().rerank,
             query,
