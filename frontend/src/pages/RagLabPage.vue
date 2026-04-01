@@ -2,11 +2,18 @@
   <section class="rag-lab-page">
     <h2>RAG实验台</h2>
     <p>从提问到回答全链路验证检索增强策略，并观察关键阶段的命中变化。</p>
-    <div class="layout-grid">
-      <QuestionWorkbench :templates="RAG_LAB_TEMPLATES" @submit="handleQuestionSubmit" />
+    <el-tabs v-model="activeTab" class="lab-tabs">
+      <el-tab-pane label="问题工作台" name="workbench">
+        <div class="layout-grid">
+          <QuestionWorkbench :templates="RAG_LAB_TEMPLATES" @submit="handleQuestionSubmit" />
 
-      <RetrievalTracePanel :trace="currentTrace" />
-    </div>
+          <RetrievalTracePanel :trace="currentTrace" />
+        </div>
+      </el-tab-pane>
+      <el-tab-pane label="分词测试" name="tokenization">
+        <TokenizationTestPanel />
+      </el-tab-pane>
+    </el-tabs>
 
     <section class="result-shell" data-test="run-answer">
       <div class="result-header">
@@ -72,10 +79,12 @@
 import { computed, ref } from 'vue'
 import QuestionWorkbench from '../components/rag-lab/QuestionWorkbench.vue'
 import RetrievalTracePanel from '../components/rag-lab/RetrievalTracePanel.vue'
+import TokenizationTestPanel from '../components/rag-lab/TokenizationTestPanel.vue'
 import RunComparisonDrawer from '../components/rag-lab/RunComparisonDrawer.vue'
 import { RAG_LAB_TEMPLATES } from '../config/ragLabTemplates'
 import { EMPTY_TRACE, runRagExperiment } from '../services/ragLabApi'
 
+const activeTab = ref('workbench')
 const runDraft = ref(null)
 const runResult = ref(null)
 const currentTrace = ref(EMPTY_TRACE)
@@ -308,6 +317,14 @@ async function handleQuestionSubmit(payload) {
   border-radius: 8px;
   background: #fff;
   padding: 16px;
+}
+
+.lab-tabs {
+  margin-top: 16px;
+}
+
+.lab-tabs :deep(.el-tabs__content) {
+  padding-top: 16px;
 }
 
 h2 {

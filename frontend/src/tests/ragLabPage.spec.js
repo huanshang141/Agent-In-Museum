@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RagLabPage from '../pages/RagLabPage.vue'
 import QuestionWorkbench from '../components/rag-lab/QuestionWorkbench.vue'
+import TokenizationTestPanel from '../components/rag-lab/TokenizationTestPanel.vue'
 import { runRagExperiment } from '../services/ragLabApi'
 
 vi.mock('../services/ragLabApi', () => ({
@@ -369,5 +370,38 @@ describe('RagLabPage', () => {
         message: '第三次提问'
       })
     )
+  })
+
+  it('renders tabs with 问题工作台 and 分词测试 panels', async () => {
+    const wrapper = mount(RagLabPage)
+
+    // Check that both tab panes exist
+    const tabPanes = wrapper.findAllComponents({ name: 'ElTabPane' })
+    expect(tabPanes.length).toBe(2)
+    expect(tabPanes[0].props('label')).toBe('问题工作台')
+    expect(tabPanes[1].props('label')).toBe('分词测试')
+  })
+
+  it('renders QuestionWorkbench and RetrievalTracePanel in 问题工作台 tab', async () => {
+    const wrapper = mount(RagLabPage)
+
+    // Check that QuestionWorkbench is rendered
+    expect(wrapper.findComponent(QuestionWorkbench).exists()).toBe(true)
+    // Check that RetrievalTracePanel is rendered
+    expect(wrapper.findComponent({ name: 'RetrievalTracePanel' }).exists()).toBe(true)
+  })
+
+  it('renders TokenizationTestPanel in 分词测试 tab', async () => {
+    const wrapper = mount(RagLabPage)
+
+    // Check that TokenizationTestPanel is rendered
+    expect(wrapper.findComponent(TokenizationTestPanel).exists()).toBe(true)
+  })
+
+  it('defaults to workbench tab', async () => {
+    const wrapper = mount(RagLabPage)
+
+    // Check that activeTab is set to 'workbench'
+    expect(wrapper.vm.activeTab).toBe('workbench')
   })
 })

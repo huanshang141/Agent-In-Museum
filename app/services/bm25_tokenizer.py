@@ -42,13 +42,14 @@ class BM25Tokenizer:
         # 预加载jieba词典，提升首次分词速度
         jieba.initialize()
 
-    def tokenize(self, text: str) -> list[str]:
+    def tokenize(self, text: str, mode: str = "precise") -> list[str]:
         """分词入口.
 
-        使用jieba精确模式进行中文分词，同时处理英文和数字。
+        使用jieba进行中文分词，支持精确模式和全模式。
 
         Args:
             text: 输入文本
+            mode: 分词模式，"precise" (精确模式) 或 "full" (全模式)
 
         Returns:
             分词结果列表
@@ -62,10 +63,13 @@ class BM25Tokenizer:
         tokens: list[str] = []
         segments = self._segment_text(text)
 
+        # 根据模式选择jieba参数
+        cut_all = mode == "full"
+
         for seg_type, segment in segments:
             if seg_type == 'chinese':
-                # 中文段落使用jieba精确模式
-                seg_list = jieba.cut(segment, cut_all=False, HMM=True)
+                # 中文段落使用jieba分词
+                seg_list = jieba.cut(segment, cut_all=cut_all, HMM=True)
                 for word in seg_list:
                     word = word.strip()
                     if word and not word.isspace():
@@ -198,9 +202,17 @@ def get_tokenizer() -> BM25Tokenizer:
     return _tokenizer
 
 
-def tokenize(text: str) -> list[str]:
-    """便捷分词函数."""
-    return get_tokenizer().tokenize(text)
+def tokenize(text: str, mode: str = "precise") -> list[str]:
+    """便捷分词函数.
+
+    Args:
+        text: 输入文本
+        mode: 分词模式，"precise" (精确模式) 或 "full" (全模式)
+
+    Returns:
+        分词结果列表
+    """
+    return get_tokenizer().tokenize(text, mode=mode)
 
 
 def tokenize_batch(texts: list[str]) -> list[list[str]]:
