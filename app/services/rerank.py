@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 from app.config import Settings
 from app.services.retrieval_types import RetrievalCandidate
@@ -9,6 +9,9 @@ from app.services.retrieval_types import RetrievalCandidate
 
 class Reranker(Protocol):
     def rerank(self, query: str, candidates: list[RetrievalCandidate], top_n: int) -> list[RetrievalCandidate]: ...
+
+
+type RerankProvider = Literal["noop", "heuristic", "vllm", "siliconflow"]
 
 
 class NoopReranker:
@@ -59,8 +62,8 @@ class VLLMReranker:
         self.config = config
 
     def rerank(self, query: str, candidates: list[RetrievalCandidate], top_n: int) -> list[RetrievalCandidate]:
-        del query
-        return candidates[:top_n]
+        del query, candidates, top_n
+        raise NotImplementedError("VLLMReranker.rerank is not implemented yet")
 
 
 class SiliconFlowReranker:
@@ -68,11 +71,11 @@ class SiliconFlowReranker:
         self.config = config
 
     def rerank(self, query: str, candidates: list[RetrievalCandidate], top_n: int) -> list[RetrievalCandidate]:
-        del query
-        return candidates[:top_n]
+        del query, candidates, top_n
+        raise NotImplementedError("SiliconFlowReranker.rerank is not implemented yet")
 
 
-def create_reranker(settings: Settings, provider: str | None = None) -> Reranker:
+def create_reranker(settings: Settings, provider: RerankProvider | None = None) -> Reranker:
     selected_provider = provider or settings.rerank_provider
 
     if selected_provider == "noop":
@@ -89,9 +92,13 @@ def create_reranker(settings: Settings, provider: str | None = None) -> Reranker
         )
         return VLLMReranker(config)
     if selected_provider == "siliconflow":
+        api_key = settings.rerank_siliconflow_api_key.strip()
+        if not api_key:
+            raise ValueError("rerank_siliconflow_api_key is required for provider 'siliconflow'")
+
         config = SiliconFlowRerankerConfig(
             base_url=settings.rerank_siliconflow_base_url,
-            api_key=settings.rerank_siliconflow_api_key,
+            api_key=api_key,
             model=settings.rerank_siliconflow_model,
             timeout=settings.rerank_siliconflow_timeout,
             return_documents=settings.rerank_return_documents,

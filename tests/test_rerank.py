@@ -5,7 +5,9 @@ from app.services.rerank import (
     HeuristicReranker,
     NoopReranker,
     SiliconFlowReranker,
+    SiliconFlowRerankerConfig,
     VLLMReranker,
+    VLLMRerankerConfig,
     create_reranker,
 )
 from app.services.retrieval_types import RetrievalCandidate
@@ -62,11 +64,95 @@ def test_create_reranker_creates_vllm_reranker() -> None:
 
 
 def test_create_reranker_creates_siliconflow_reranker() -> None:
-    settings = Settings(rerank_provider="noop")
+    settings = Settings(rerank_provider="noop", rerank_siliconflow_api_key="test-key")
 
     reranker = create_reranker(settings, provider="siliconflow")
 
     assert isinstance(reranker, SiliconFlowReranker)
+
+
+def test_create_reranker_raises_for_siliconflow_without_api_key() -> None:
+    settings = Settings(rerank_provider="noop", rerank_siliconflow_api_key="   ")
+
+    with pytest.raises(
+        ValueError,
+        match="rerank_siliconflow_api_key is required for provider 'siliconflow'",
+    ):
+        create_reranker(settings, provider="siliconflow")
+
+
+def test_create_reranker_wires_vllm_settings_into_config() -> None:
+    settings = Settings(
+        rerank_provider="vllm",
+        rerank_vllm_base_url="http://vllm.local",
+        rerank_vllm_model="my-model",
+        rerank_vllm_timeout=7.5,
+        rerank_vllm_endpoint="/custom/rerank",
+        rerank_return_documents=False,
+    )
+
+    reranker = create_reranker(settings)
+
+    assert isinstance(reranker, VLLMReranker)
+    assert reranker.config == VLLMRerankerConfig(
+        base_url="http://vllm.local",
+        model="my-model",
+        timeout=7.5,
+        endpoint="/custom/rerank",
+        return_documents=False,
+    )
+
+
+def test_create_reranker_wires_siliconflow_settings_into_config() -> None:
+    settings = Settings(
+        rerank_provider="siliconflow",
+        rerank_siliconflow_base_url="https://siliconflow.example",
+        rerank_siliconflow_api_key="token-123",
+        rerank_siliconflow_model="sf-model",
+        rerank_siliconflow_timeout=9.2,
+        rerank_return_documents=False,
+    )
+
+    reranker = create_reranker(settings)
+
+    assert isinstance(reranker, SiliconFlowReranker)
+    assert reranker.config == SiliconFlowRerankerConfig(
+        base_url="https://siliconflow.example",
+        api_key="token-123",
+        model="sf-model",
+        timeout=9.2,
+        return_documents=False,
+    )
+
+
+def test_vllm_reranker_raises_not_implemented() -> None:
+    reranker = VLLMReranker(
+        VLLMRerankerConfig(
+            base_url="http://localhost:8000",
+            model="Qwen/Qwen3-Reranker-8B",
+            timeout=3.0,
+            endpoint="/v1/rerank",
+            return_documents=True,
+        )
+    )
+
+    with pytest.raises(NotImplementedError):
+        reranker.rerank("query", [], top_n=1)
+
+
+def test_siliconflow_reranker_raises_not_implemented() -> None:
+    reranker = SiliconFlowReranker(
+        SiliconFlowRerankerConfig(
+            base_url="https://api.siliconflow.cn",
+            api_key="token-123",
+            model="BAAI/bge-reranker-v2-m3",
+            timeout=3.0,
+            return_documents=True,
+        )
+    )
+
+    with pytest.raises(NotImplementedError):
+        reranker.rerank("query", [], top_n=1)
 
 
 def test_create_reranker_raises_for_unsupported_provider() -> None:
