@@ -20,6 +20,17 @@ settings = get_settings()
 logger = logging.getLogger(__name__)
 
 
+async def _rollback_if_in_transaction(db: AsyncSession) -> None:
+    rollback = getattr(db, "rollback", None)
+    if not callable(rollback):
+        return
+
+    try:
+        await rollback()
+    except Exception as exc:
+        logger.warning("hybrid_retrieve_rollback_failed", extra={"error": str(exc)})
+
+
 def _as_dense_candidates(hits: list[Any]) -> list[RetrievalCandidate]:
     candidates: list[RetrievalCandidate] = []
     for index, hit in enumerate(hits, start=1):
@@ -95,11 +106,13 @@ async def retrieve_candidates(
         dense_candidates = _as_dense_candidates(dense_result)
     else:
         logger.warning("hybrid_retrieve_dense_failed", extra={"error": str(dense_result)})
+        await _rollback_if_in_transaction(db)
 
     if not isinstance(sparse_result, Exception):
         sparse_candidates = _as_sparse_candidates(sparse_result)
     else:
         logger.warning("hybrid_retrieve_sparse_failed", extra={"error": str(sparse_result)})
+        await _rollback_if_in_transaction(db)
 
     rrf_start = time.perf_counter()
     fused = rrf_fuse(dense_candidates, sparse_candidates, k=60)[: settings.rag_fusion_top_k]
@@ -201,8 +214,14 @@ async def retrieve_candidates_with_trace(
     sparse_candidates: list[RetrievalCandidate] = []
     if not isinstance(dense_result, Exception):
         dense_candidates = _as_dense_candidates(dense_result)
+    else:
+        logger.warning("hybrid_retrieve_dense_failed", extra={"error": str(dense_result)})
+        await _rollback_if_in_transaction(db)
     if not isinstance(sparse_result, Exception):
         sparse_candidates = _as_sparse_candidates(sparse_result)
+    else:
+        logger.warning("hybrid_retrieve_sparse_failed", extra={"error": str(sparse_result)})
+        await _rollback_if_in_transaction(db)
 
     fused = rrf_fuse(dense_candidates, sparse_candidates, k=60)[: settings.rag_fusion_top_k]
 

@@ -1,6 +1,7 @@
 import uuid
 
 import pytest
+from sqlalchemy import text
 
 from app.services.dense_retrieval import DenseHit
 from app.services.retrieval_types import RetrievalCandidate
@@ -12,6 +13,19 @@ class _IdentityReranker:
     def rerank(self, query: str, candidates: list[RetrievalCandidate], top_n: int) -> list[RetrievalCandidate]:
         del query
         return candidates[:top_n]
+
+
+class _FakeDbSession:
+    def __init__(self) -> None:
+        self.rollback_calls = 0
+        self._in_transaction = True
+
+    def in_transaction(self) -> bool:
+        return self._in_transaction
+
+    async def rollback(self) -> None:
+        self.rollback_calls += 1
+        self._in_transaction = False
 
 
 @pytest.mark.asyncio
@@ -245,3 +259,85 @@ async def test_retrieve_candidates_with_trace_logs_warning_when_reranker_fails(m
             {"error": "provider rerank failed", "rerank_provider": "vllm"},
         )
     ]
+
+
+@pytest.mark.asyncio
+async def test_retrieve_candidates_rolls_back_session_when_sparse_retrieve_fails(monkeypatch) -> None:
+    dense_doc_id = str(uuid.uuid4())
+    fake_db = _FakeDbSession()
+
+    async def fake_dense_retrieve(query: str, exhibit_id: str | None, top_k: int):
+        del query, exhibit_id, top_k
+        return [DenseHit(document_id=dense_doc_id, score=0.75)]
+
+    async def failing_sparse_retrieve(db, query: str, exhibit_id: str | None, top_k: int):
+        del db, query, exhibit_id, top_k
+        raise RuntimeError("simulated sparse failure")
+
+    monkeypatch.setattr("app.services.retriever.dense_retrieve", fake_dense_retrieve)
+    monkeypatch.setattr("app.services.retriever.sparse_retrieve", failing_sparse_retrieve)
+
+    out = await retrieve_candidates(db=fake_db, query="四羊方尊", exhibit_id=None, reranker=_IdentityReranker())
+
+    assert len(out) == 1
+    assert out[0].document_id == dense_doc_id
+    assert fake_db.rollback_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_retrieve_candidates_with_trace_rolls_back_session_when_sparse_retrieve_fails(monkeypatch) -> None:
+    dense_doc_id = str(uuid.uuid4())
+    fake_db = _FakeDbSession()
+
+    async def fake_dense_retrieve(query: str, exhibit_id: str | None, top_k: int):
+        del query, exhibit_id, top_k
+        return [DenseHit(document_id=dense_doc_id, score=0.88)]
+
+    async def failing_sparse_retrieve(db, query: str, exhibit_id: str | None, top_k: int):
+        del db, query, exhibit_id, top_k
+        raise RuntimeError("simulated sparse failure")
+
+    monkeypatch.setattr("app.services.retriever.dense_retrieve", fake_dense_retrieve)
+    monkeypatch.setattr("app.services.retriever.sparse_retrieve", failing_sparse_retrieve)
+
+    reranked, trace = await retrieve_candidates_with_trace(
+        db=fake_db,
+        query="四羊方尊",
+        exhibit_id=None,
+        reranker=_IdentityReranker(),
+    )
+
+    assert len(reranked) == 1
+    assert reranked[0].document_id == dense_doc_id
+    assert trace["rerank"][0]["document_id"] == dense_doc_id
+    assert fake_db.rollback_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_retrieve_candidates_with_trace_keeps_real_db_session_usable_after_sparse_failure(
+    db_session, monkeypatch
+) -> None:
+    async def fake_dense_retrieve(query: str, exhibit_id: str | None, top_k: int):
+        del query, exhibit_id, top_k
+        return []
+
+    async def failing_sparse_retrieve(db, query: str, exhibit_id: str | None, top_k: int):
+        del query, exhibit_id, top_k
+        await db.execute(text("SELECT * FROM definitely_missing_table"))
+        return []
+
+    monkeypatch.setattr("app.services.retriever.dense_retrieve", fake_dense_retrieve)
+    monkeypatch.setattr("app.services.retriever.sparse_retrieve", failing_sparse_retrieve)
+
+    reranked, trace = await retrieve_candidates_with_trace(
+        db=db_session,
+        query="四羊方尊",
+        exhibit_id=None,
+        reranker=_IdentityReranker(),
+    )
+
+    assert reranked == []
+    assert trace["final_context"] == []
+
+    result = await db_session.execute(text("SELECT 1"))
+    assert result.scalar() == 1

@@ -21,8 +21,17 @@ async def sparse_retrieve(db: AsyncSession, query: str, exhibit_id: str | None, 
     if not query.strip():
         return []
 
+    exhibit_filter = ""
+    params: dict[str, str | int] = {
+        "query": query,
+        "top_k": max(top_k, 1),
+    }
+    if exhibit_id is not None:
+        exhibit_filter = "\n          AND exhibit_id = CAST(:exhibit_id AS uuid)"
+        params["exhibit_id"] = exhibit_id
+
     statement = text(
-        """
+        f"""
         SELECT
             id::text AS document_id,
             level,
@@ -31,21 +40,14 @@ async def sparse_retrieve(db: AsyncSession, query: str, exhibit_id: str | None, 
             ts_rank_cd(to_tsvector('simple', content), plainto_tsquery('simple', :query)) AS score
         FROM documents
         WHERE level = 2
-          AND (:exhibit_id IS NULL OR exhibit_id = CAST(:exhibit_id AS uuid))
+          {exhibit_filter}
           AND to_tsvector('simple', content) @@ plainto_tsquery('simple', :query)
         ORDER BY score DESC, created_at ASC
         LIMIT :top_k
         """
     )
 
-    result = await db.execute(
-        statement,
-        {
-            "query": query,
-            "exhibit_id": exhibit_id,
-            "top_k": max(top_k, 1),
-        },
-    )
+    result = await db.execute(statement, params)
     rows = result.mappings().all()
     return [
         SparseHit(

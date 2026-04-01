@@ -69,3 +69,15 @@ async def test_sparse_retrieve_skips_blank_query() -> None:
 
     assert results == []
     assert db.statement is None
+
+
+@pytest.mark.asyncio
+async def test_sparse_retrieve_omits_exhibit_filter_when_exhibit_id_missing() -> None:
+    db = _FakeSession([])
+
+    await sparse_retrieve(db, query="四羊方尊", exhibit_id=None, top_k=5)
+
+    statement_text = str(db.statement)
+    assert ":exhibit_id IS NULL" not in statement_text
+    assert "exhibit_id = CAST(:exhibit_id AS uuid)" not in statement_text
+    assert "exhibit_id" not in db.params

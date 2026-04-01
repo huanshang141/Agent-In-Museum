@@ -17,7 +17,7 @@ request.interceptors.request.use(
     }
     
     // 添加baseURL
-    const baseURL = localStorage.getItem('museai_base_url') || 'http://localhost:8000'
+    const baseURL = localStorage.getItem('museai_base_url') || ''
     config.baseURL = baseURL
     
     return config
@@ -62,7 +62,7 @@ export const tokenManager = {
   },
   
   getBaseURL() {
-    return localStorage.getItem('museai_base_url') || 'http://localhost:8000'
+    return localStorage.getItem('museai_base_url') || ''
   },
   
   setBaseURL(url) {
