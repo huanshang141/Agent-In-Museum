@@ -16,8 +16,9 @@ MuseAI 是一个基于 FastAPI 构建的 AI 博物馆导览后端服务，提供
 2. [认证接口](#认证接口)
 3. [展品接口](#展品接口)
 4. [聊天接口](#聊天接口)
-5. [数据模型](#数据模型)
-6. [错误处理](#错误处理)
+5. [调试接口](#调试接口)
+6. [数据模型](#数据模型)
+7. [错误处理](#错误处理)
 
 ---
 
@@ -408,13 +409,15 @@ Authorization: Bearer <token>
 |------|------|------|------|
 | session_id | UUID | 是 | 会话ID |
 | message | string | 是 | 用户消息内容 |
+| rerank_provider | string | 否 | 重排序提供者：`noop`、`heuristic`、`vllm`、`siliconflow` |
 
 **请求示例**:
 
 ```json
 {
   "session_id": "550e8400-e29b-41d4-a716-446655440002",
-  "message": "请介绍一下兵马俑的历史背景"
+  "message": "请介绍一下兵马俑的历史背景",
+  "rerank_provider": "heuristic"
 }
 ```
 
@@ -424,6 +427,112 @@ Authorization: Bearer <token>
 {
   "session_id": "550e8400-e29b-41d4-a716-446655440002",
   "answer": "兵马俑是秦始皇陵的陪葬坑，位于陕西省西安市临潼区..."
+}
+```
+
+**错误响应**:
+- `401 Unauthorized`: 未提供认证令牌
+- `404 Not Found`: 会话不存在或不属于当前用户
+- `502 Bad Gateway`: AI 服务错误，无法生成回答
+
+---
+
+## 调试接口
+
+### 1. 文本分词
+
+对文本进行分词测试，用于调试和验证分词效果。
+
+```http
+POST /debug/tokenize
+```
+
+**请求体**:
+
+| 字段 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| text | string | 是 | 需要分词的文本 |
+| mode | string | 是 | 分词模式：`precise`（精确模式）或 `full`（全模式） |
+
+**请求示例**:
+
+```json
+{
+  "text": "秦始皇兵马俑是世界文化遗产",
+  "mode": "precise"
+}
+```
+
+**响应** (200 OK):
+
+```json
+{
+  "tokens": ["秦始皇", "兵马俑", "是", "世界", "文化", "遗产"],
+  "token_count": 6,
+  "mode": "precise"
+}
+```
+
+**错误响应**:
+- `422 Validation Error`: mode 参数值无效
+
+---
+
+### 2. 调试聊天 ⭐需认证
+
+发送消息并获取详细的调试追踪信息。与普通聊天接口相比，返回 RAG 检索过程的详细数据。
+
+```http
+POST /debug/ask-debug
+```
+
+**请求头**:
+```http
+Authorization: Bearer <token>
+```
+
+**请求体**:
+
+| 字段 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| session_id | UUID | 是 | 会话ID |
+| message | string | 是 | 用户消息内容 |
+| rerank_provider | string | 否 | 重排序提供者：`noop`、`heuristic`、`vllm`、`siliconflow` |
+
+**请求示例**:
+
+```json
+{
+  "session_id": "550e8400-e29b-41d4-a716-446655440002",
+  "message": "请介绍一下兵马俑的历史背景",
+  "rerank_provider": "heuristic"
+}
+```
+
+**响应** (200 OK):
+
+```json
+{
+  "session_id": "550e8400-e29b-41d4-a716-446655440002",
+  "answer": "兵马俑是秦始皇陵的陪葬坑，位于陕西省西安市临潼区...",
+  "latency_ms": 1250,
+  "trace": {
+    "dense": [
+      {"document_id": "doc1", "rank": 1, "score": 0.85, "source": "milvus", "content": "..."}
+    ],
+    "sparse": [
+      {"document_id": "doc2", "rank": 1, "score": 2.5, "source": "bm25", "content": "..."}
+    ],
+    "rrf": [
+      {"document_id": "doc1", "rank": 1, "score": 0.0234, "content": "..."}
+    ],
+    "rerank": [
+      {"document_id": "doc1", "rank": 1, "score": 0.92, "content": "..."}
+    ],
+    "final_context": [
+      {"document_id": "doc1", "rank": 1, "score": 0.92, "content": "..."}
+    ]
+  }
 }
 ```
 
@@ -525,8 +634,9 @@ Authorization: Bearer <token>
 #### ChatRequest
 ```json
 {
-  "session_id": "uuid",    // 必填
-  "message": "string"      // 必填
+  "session_id": "uuid",           // 必填
+  "message": "string",            // 必填
+  "rerank_provider": "string"     // 可选，值：noop、heuristic、vllm、siliconflow
 }
 ```
 
@@ -535,6 +645,57 @@ Authorization: Bearer <token>
 {
   "session_id": "uuid",
   "answer": "string"
+}
+```
+
+#### ChatDebugResponse
+```json
+{
+  "session_id": "uuid",
+  "answer": "string",
+  "latency_ms": "integer",
+  "trace": "ChatTracePayload"
+}
+```
+
+#### ChatTracePayload
+```json
+{
+  "dense": ["ChatTraceItem"],      // 稠密向量检索结果
+  "sparse": ["ChatTraceItem"],     // 稀疏向量(BM25)检索结果
+  "rrf": ["ChatTraceItem"],        // RRF融合结果
+  "rerank": ["ChatTraceItem"],     // 重排序结果
+  "final_context": ["ChatTraceItem"]  // 最终上下文
+}
+```
+
+#### ChatTraceItem
+```json
+{
+  "document_id": "string",
+  "rank": "integer",
+  "score": "float",
+  "source": "string",             // 可选
+  "content": "string"             // 可选
+}
+```
+
+### 调试模型
+
+#### TokenizeRequest
+```json
+{
+  "text": "string",               // 必填，需要分词的文本
+  "mode": "string"                // 必填，precise 或 full
+}
+```
+
+#### TokenizeResponse
+```json
+{
+  "tokens": ["string"],           // 分词结果列表
+  "token_count": "integer",       // 分词数量
+  "mode": "string"                // 使用的分词模式
 }
 ```
 
@@ -622,5 +783,5 @@ const exhibitsResponse = await fetch('/api/v1/exhibits/', {
 
 ---
 
-**文档版本**: 0.1.0  
-**更新日期**: 2025-03-31
+**文档版本**: 0.2.0  
+**更新日期**: 2025-04-01

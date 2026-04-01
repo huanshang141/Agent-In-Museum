@@ -106,11 +106,40 @@ export const apiEndpoints = {
         { name: 'rerank_timeout_ms', label: '重排超时毫秒 (可选)', type: 'number', required: false }
       ]
     }
+  ],
+  debug: [
+    {
+      id: 'tokenize',
+      name: '文本分词',
+      method: 'POST',
+      path: '/api/v1/debug/tokenize',
+      requiresAuth: true,
+      fields: [
+        { name: 'text', label: '文本', type: 'textarea', required: true },
+        { name: 'mode', label: '模式', type: 'text', required: false, default: 'precise' }
+      ]
+    },
+    {
+      id: 'ask_debug',
+      name: '调试聊天',
+      method: 'POST',
+      path: '/api/v1/debug/ask-debug',
+      requiresAuth: true,
+      fields: [
+        { name: 'session_id', label: '会话ID', type: 'text', required: true },
+        { name: 'message', label: '消息内容', type: 'textarea', required: true },
+        { name: 'rerank_provider', label: '重排服务商 (可选)', type: 'text', required: false },
+        { name: 'rerank_model', label: '重排模型 (可选)', type: 'text', required: false },
+        { name: 'rerank_top_n', label: '重排Top N (可选)', type: 'number', required: false },
+        { name: 'rerank_timeout_ms', label: '重排超时毫秒 (可选)', type: 'number', required: false }
+      ]
+    }
   ]
 }
 
 export const tabs = [
   { key: 'auth', label: '认证', icon: 'User' },
   { key: 'exhibits', label: '展品', icon: 'Collection' },
-  { key: 'chat', label: '聊天', icon: 'ChatDotRound' }
+  { key: 'chat', label: '聊天', icon: 'ChatDotRound' },
+  { key: 'debug', label: '调试', icon: 'Tools' }
 ]

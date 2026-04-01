@@ -93,7 +93,7 @@ export async function runRagExperiment(data) {
   try {
     const responsePayload = await request({
       method: 'POST',
-      url: '/api/v1/chat/ask-debug',
+      url: '/api/v1/debug/ask-debug',
       data: payload,
       suppressErrorToast: true
     })

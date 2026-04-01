@@ -66,7 +66,7 @@ describe('runRagExperiment', () => {
     })
     expect(request).toHaveBeenNthCalledWith(2, {
       method: 'POST',
-      url: '/api/v1/chat/ask-debug',
+      url: '/api/v1/debug/ask-debug',
       data: { session_id: 'session-1', message: 'hello' },
       suppressErrorToast: true
     })
@@ -93,7 +93,7 @@ describe('runRagExperiment', () => {
 
     expect(request).toHaveBeenNthCalledWith(2, {
       method: 'POST',
-      url: '/api/v1/chat/ask-debug',
+      url: '/api/v1/debug/ask-debug',
       data: {
         session_id: 'session-2',
         message: 'hello',
@@ -136,7 +136,7 @@ describe('runRagExperiment', () => {
 
     expect(request).toHaveBeenNthCalledWith(2, {
       method: 'POST',
-      url: '/api/v1/chat/ask-debug',
+      url: '/api/v1/debug/ask-debug',
       data: {
         session_id: 'session-6',
         message: 'hello',
@@ -165,7 +165,7 @@ describe('runRagExperiment', () => {
 
     expect(request).toHaveBeenNthCalledWith(2, {
       method: 'POST',
-      url: '/api/v1/chat/ask-debug',
+      url: '/api/v1/debug/ask-debug',
       data: {
         session_id: 'session-7',
         message: 'hello',
@@ -195,7 +195,7 @@ describe('runRagExperiment', () => {
 
     expect(request).toHaveBeenNthCalledWith(2, {
       method: 'POST',
-      url: '/api/v1/chat/ask-debug',
+      url: '/api/v1/debug/ask-debug',
       data: {
         session_id: 'session-8',
         message: 'hello',
@@ -232,7 +232,7 @@ describe('runRagExperiment', () => {
     expect(request).toHaveBeenCalledTimes(1)
     expect(request).toHaveBeenCalledWith({
       method: 'POST',
-      url: '/api/v1/chat/ask-debug',
+      url: '/api/v1/debug/ask-debug',
       data: { session_id: 'existing-session', message: 'hello' },
       suppressErrorToast: true
     })
@@ -247,7 +247,7 @@ describe('runRagExperiment', () => {
 
     expect(request).toHaveBeenNthCalledWith(2, {
       method: 'POST',
-      url: '/api/v1/chat/ask-debug',
+      url: '/api/v1/debug/ask-debug',
       data: { session_id: 'session-4', message: '来自工作台的问题' },
       suppressErrorToast: true
     })
@@ -263,7 +263,7 @@ describe('runRagExperiment', () => {
     expect(request).toHaveBeenCalledTimes(2)
     expect(request).toHaveBeenNthCalledWith(2, {
       method: 'POST',
-      url: '/api/v1/chat/ask-debug',
+      url: '/api/v1/debug/ask-debug',
       data: { session_id: 'session-5', message: 'hello' },
       suppressErrorToast: true
     })
