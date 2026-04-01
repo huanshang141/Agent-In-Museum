@@ -53,6 +53,23 @@ npm run build
 
 RAG实验台当前通过“请求参数 + 环境变量”共同控制 rerank 行为。建议先配置环境变量作为后端默认值，再在实验台按需切换 provider。
 
+#### /api/v1/chat/ask 与 /api/v1/chat/ask-debug 请求字段说明
+
+- 可选字段：`rerank_provider`
+- 允许值：`noop`、`heuristic`、`vllm`、`siliconflow`
+- 未传时：使用后端环境变量默认值 `RERANK_PROVIDER`
+- 传入非法值时：由后端请求体验证返回 `422 Unprocessable Entity`
+
+请求示例（显式指定 provider）：
+
+```json
+{
+  "question": "介绍这件展品的历史背景",
+  "session_id": "demo-session",
+  "rerank_provider": "vllm"
+}
+```
+
 #### vLLM 环境变量示例
 
 ```bash
@@ -75,10 +92,14 @@ RERANK_SILICONFLOW_TIMEOUT=10
 
 #### 当前生效规则（与实现一致）
 
+后端默认 provider 来自 `RERANK_PROVIDER`，并按选中的 provider 读取对应环境变量。
 当前请求级明确生效的字段是：`rerank_provider`。
 
 - 请求级 provider：在RAG实验台高级面板中切换 provider（如 `vllm` 或 `siliconflow`），会随请求下发并生效。
 - 环境默认值：未在请求中指定 provider 时，使用后端启动时读取的 `RERANK_PROVIDER` 及对应 provider 的环境配置。
+- provider 对应变量：
+  - `vllm` 使用 `RERANK_VLLM_BASE_URL`、`RERANK_VLLM_MODEL`、`RERANK_VLLM_TIMEOUT`、`RERANK_VLLM_ENDPOINT`
+  - `siliconflow` 使用 `RERANK_SILICONFLOW_BASE_URL`、`RERANK_SILICONFLOW_API_KEY`、`RERANK_SILICONFLOW_MODEL`、`RERANK_SILICONFLOW_TIMEOUT`
 - 高级字段下发说明：前端高级面板会发送 `model`、`top_n`、`timeout_ms`，但这些字段是否最终生效取决于后端是否实现对应覆盖逻辑。
 - 当前不支持：不要依赖面板中的 `base_url`、`endpoint`、`api_key` 做请求级覆盖；这些值目前仍以后端环境变量配置为准。
 
