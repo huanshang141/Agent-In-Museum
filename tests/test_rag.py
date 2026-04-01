@@ -78,8 +78,8 @@ async def test_retrieve_context_uses_hybrid_candidates(monkeypatch, db_session):
     await db_session.commit()
     await db_session.refresh(child)
 
-    async def fake_retrieve_candidates(db, query: str, exhibit_id, reranker=None):
-        del db, query, exhibit_id, reranker
+    async def fake_retrieve_candidates(db, query: str, exhibit_id, reranker=None, rerank_provider=None):
+        del db, query, exhibit_id, reranker, rerank_provider
         return [
             RetrievalCandidate(document_id=str(child.id), source="rrf", rank=1, score=0.9),
         ]
@@ -113,8 +113,8 @@ async def test_retrieve_context_with_trace_includes_parent_context(monkeypatch, 
     await db_session.commit()
     await db_session.refresh(child)
 
-    async def fake_retrieve_candidates_with_trace(db, query: str, exhibit_id, reranker=None):
-        del db, query, exhibit_id, reranker
+    async def fake_retrieve_candidates_with_trace(db, query: str, exhibit_id, reranker=None, rerank_provider=None):
+        del db, query, exhibit_id, reranker, rerank_provider
         return (
             [RetrievalCandidate(document_id=str(child.id), source="rrf", rank=1, score=0.9)],
             {"dense": [], "sparse": [], "rrf": [], "rerank": [], "final_context": []},

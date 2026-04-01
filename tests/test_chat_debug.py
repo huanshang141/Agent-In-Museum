@@ -31,8 +31,8 @@ async def test_ask_debug_returns_trace_payload(client, monkeypatch):
     assert session_response.status_code == 201
     session_id = session_response.json()["id"]
 
-    async def fake_retrieve_context_with_trace(db, query, exhibit_id=None, top_k=5):
-        del db, exhibit_id, top_k
+    async def fake_retrieve_context_with_trace(db, query, exhibit_id=None, top_k=5, rerank_provider=None):
+        del db, exhibit_id, top_k, rerank_provider
         return ["mock context"], {
             "dense": [{"document_id": "dense-1", "rank": 1, "score": 0.91}],
             "sparse": [{"document_id": "sparse-1", "rank": 1, "score": 0.75}],
@@ -63,3 +63,92 @@ async def test_ask_debug_returns_trace_payload(client, monkeypatch):
     assert set(payload["trace"].keys()) == {"dense", "sparse", "rrf", "rerank", "final_context"}
     assert payload["trace"]["dense"][0]["document_id"] == "dense-1"
     assert payload["trace"]["final_context"][0]["document_id"] == "final-1"
+
+
+@pytest.mark.asyncio
+async def test_ask_debug_passes_rerank_provider(client, monkeypatch):
+    register_response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "username": "rerank_provider_user",
+            "email": "rerank_provider_user@example.com",
+            "password": "secret123",
+        },
+    )
+    assert register_response.status_code == 201
+
+    login_response = await client.post(
+        "/api/v1/auth/login",
+        json={"username": "rerank_provider_user", "password": "secret123"},
+    )
+    assert login_response.status_code == 200
+    token = login_response.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    session_response = await client.post(
+        "/api/v1/chat/sessions",
+        json={"title": "Rerank Provider Session"},
+        headers=headers,
+    )
+    assert session_response.status_code == 201
+    session_id = session_response.json()["id"]
+
+    captured = {"rerank_provider": None}
+
+    async def fake_retrieve_context_with_trace(db, query, exhibit_id=None, top_k=5, rerank_provider=None):
+        del db, query, exhibit_id, top_k
+        captured["rerank_provider"] = rerank_provider
+        return ["mock context"], {"dense": [], "sparse": [], "rrf": [], "rerank": [], "final_context": []}
+
+    async def fake_generate_answer(query, contexts):
+        del query, contexts
+        return "ok"
+
+    monkeypatch.setattr(chat_api, "retrieve_context_with_trace", fake_retrieve_context_with_trace)
+    monkeypatch.setattr(chat_api, "generate_answer", fake_generate_answer)
+
+    response = await client.post(
+        "/api/v1/chat/ask-debug",
+        json={"session_id": session_id, "message": "问答", "rerank_provider": "vllm"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert captured["rerank_provider"] == "vllm"
+
+
+@pytest.mark.asyncio
+async def test_ask_debug_invalid_rerank_provider_returns_422(client):
+    register_response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "username": "invalid_rerank_user",
+            "email": "invalid_rerank_user@example.com",
+            "password": "secret123",
+        },
+    )
+    assert register_response.status_code == 201
+
+    login_response = await client.post(
+        "/api/v1/auth/login",
+        json={"username": "invalid_rerank_user", "password": "secret123"},
+    )
+    assert login_response.status_code == 200
+    token = login_response.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    session_response = await client.post(
+        "/api/v1/chat/sessions",
+        json={"title": "Invalid Rerank Session"},
+        headers=headers,
+    )
+    assert session_response.status_code == 201
+    session_id = session_response.json()["id"]
+
+    response = await client.post(
+        "/api/v1/chat/ask-debug",
+        json={"session_id": session_id, "message": "问答", "rerank_provider": "invalid-provider"},
+        headers=headers,
+    )
+
+    assert response.status_code == 422

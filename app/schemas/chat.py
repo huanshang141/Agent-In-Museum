@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -40,6 +41,7 @@ class ChatSessionResponse(BaseModel):
 class ChatRequest(BaseModel):
     session_id: uuid.UUID
     message: str
+    rerank_provider: Literal["noop", "heuristic", "vllm", "siliconflow"] | None = None
 
 
 class ChatResponse(BaseModel):

@@ -83,7 +83,12 @@ async def ask_chat(request: ChatRequest, db: DBSession, current_user: CurrentUse
     await db.commit()
 
     try:
-        contexts = await retrieve_context(db=db, query=request.message, exhibit_id=session.exhibit_id)
+        contexts = await retrieve_context(
+            db=db,
+            query=request.message,
+            exhibit_id=session.exhibit_id,
+            rerank_provider=request.rerank_provider,
+        )
         answer = await generate_answer(request.message, contexts)
 
         assistant_message = ChatMessage(session_id=session.id, role="assistant", content=answer)
@@ -108,7 +113,12 @@ async def ask_chat_debug(request: ChatRequest, db: DBSession, current_user: Curr
 
     start = perf_counter()
     try:
-        contexts, trace = await retrieve_context_with_trace(db=db, query=request.message, exhibit_id=session.exhibit_id)
+        contexts, trace = await retrieve_context_with_trace(
+            db=db,
+            query=request.message,
+            exhibit_id=session.exhibit_id,
+            rerank_provider=request.rerank_provider,
+        )
         answer = await generate_answer(request.message, contexts)
 
         assistant_message = ChatMessage(session_id=session.id, role="assistant", content=answer)

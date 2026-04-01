@@ -10,6 +10,7 @@ from app.models.document import Document
 from app.providers.factory import build_llm_client
 from app.services.chunking import ChunkConfig, HierarchicalChunks, build_hierarchical_chunks
 from app.services.milvus import COLLECTION_NAME, get_milvus_client, insert_vectors
+from app.services.rerank import RerankProvider
 from app.services.retriever import retrieve_candidates, retrieve_candidates_with_trace
 
 settings = get_settings()
@@ -167,11 +168,12 @@ async def retrieve_context(
     query: str,
     exhibit_id: uuid.UUID | None = None,
     top_k: int = 5,
+    rerank_provider: RerankProvider | None = None,
 ) -> list[str]:
     del top_k
     try:
         candidates = await asyncio.wait_for(
-            retrieve_candidates(db=db, query=query, exhibit_id=exhibit_id),
+            retrieve_candidates(db=db, query=query, exhibit_id=exhibit_id, rerank_provider=rerank_provider),
             timeout=12,
         )
     except (TimeoutError, Exception):
@@ -221,6 +223,7 @@ async def retrieve_context_with_trace(
     query: str,
     exhibit_id: uuid.UUID | None = None,
     top_k: int = 5,
+    rerank_provider: RerankProvider | None = None,
 ) -> tuple[list[str], dict[str, list[dict[str, Any]]]]:
     del top_k
     empty_trace = {
@@ -233,7 +236,12 @@ async def retrieve_context_with_trace(
 
     try:
         candidates, trace = await asyncio.wait_for(
-            retrieve_candidates_with_trace(db=db, query=query, exhibit_id=exhibit_id),
+            retrieve_candidates_with_trace(
+                db=db,
+                query=query,
+                exhibit_id=exhibit_id,
+                rerank_provider=rerank_provider,
+            ),
             timeout=12,
         )
     except (TimeoutError, Exception):
