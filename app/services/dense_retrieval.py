@@ -10,6 +10,7 @@ from app.services.milvus import search_vectors
 class DenseHit:
     document_id: str
     score: float
+    content: str = ""
 
 
 async def dense_retrieve(query: str, exhibit_id: str | None, top_k: int) -> list[DenseHit]:
@@ -30,6 +31,7 @@ async def dense_retrieve(query: str, exhibit_id: str | None, top_k: int) -> list
         if document_id is None:
             continue
         distance = float(row.get("distance", 1.0))
-        hits.append(DenseHit(document_id=str(document_id), score=1 - distance))
+        content = entity.get("content", "")
+        hits.append(DenseHit(document_id=str(document_id), score=1 - distance, content=str(content) if content else ""))
 
     return hits
