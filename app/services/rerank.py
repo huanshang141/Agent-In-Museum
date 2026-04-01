@@ -29,15 +29,24 @@ class HeuristicReranker:
         if not query:
             return candidates[:top_n]
 
-        tokens = [token for token in query.split() if token]
+        # 使用jieba分词处理中文
+        from app.services.bm25_tokenizer import tokenize
+
+        tokens = tokenize(query)
         if not tokens:
             tokens = [query]
 
         def candidate_score(candidate: RetrievalCandidate) -> float:
-            overlap = sum(1 for token in tokens if token in candidate.content)
+            if not candidate.content:
+                return candidate.rrf_score
+
+            # 分词后计算重叠
+            content_tokens = set(tokenize(candidate.content))
+            overlap = sum(1 for token in tokens if token in content_tokens)
+
             length_penalty = len(candidate.content) / 5000.0
             level_bonus = 0.1 if candidate.level == 2 else 0.0
-            return candidate.rrf_score + overlap * 0.2 + level_bonus - length_penalty
+            return candidate.rrf_score + overlap * 0.05 + level_bonus - length_penalty
 
         return sorted(candidates, key=candidate_score, reverse=True)[:top_n]
 

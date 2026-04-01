@@ -169,12 +169,12 @@ def build_retrieval_trace(
     rrf_candidates: list[RetrievalCandidate],
     rerank_candidates: list[RetrievalCandidate],
 ) -> dict[str, list[dict[str, Any]]]:
-    def _serialize(candidates: list[RetrievalCandidate]) -> list[dict[str, Any]]:
+    def _serialize(candidates: list[RetrievalCandidate], use_rrf_score: bool = False) -> list[dict[str, Any]]:
         return [
             {
                 "document_id": candidate.document_id,
                 "rank": candidate.rank,
-                "score": float(candidate.score),
+                "score": float(candidate.rrf_score if use_rrf_score else candidate.score),
                 "source": candidate.source,
                 "content": candidate.content or None,
             }
@@ -184,7 +184,7 @@ def build_retrieval_trace(
     return {
         "dense": _serialize(dense_candidates),
         "sparse": _serialize(sparse_candidates),
-        "rrf": _serialize(rrf_candidates),
+        "rrf": _serialize(rrf_candidates, use_rrf_score=True),
         "rerank": _serialize(rerank_candidates),
         "final_context": _serialize(rerank_candidates),
     }
