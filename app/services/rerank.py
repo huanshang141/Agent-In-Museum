@@ -68,25 +68,43 @@ class VLLMReranker:
         if not candidates or top_n <= 0:
             return []
 
+        clipped_top_n = min(top_n, len(candidates))
+
         payload = _build_payload(
             model=self.config.model,
             query=query,
             candidates=candidates,
-            top_n=top_n,
+            top_n=clipped_top_n,
             return_documents=self.config.return_documents,
         )
 
         started_at = perf_counter()
         primary_url = _join_url(self.config.base_url, self.config.endpoint)
-        response = httpx.post(primary_url, json=payload, timeout=self.config.timeout)
+        request_url = primary_url
+        response = _post_request(
+            provider="vllm",
+            model=self.config.model,
+            url=request_url,
+            payload=payload,
+            timeout=self.config.timeout,
+        )
         if response.status_code == 404:
-            fallback_url = _join_url(self.config.base_url, "/rerank")
-            response = httpx.post(fallback_url, json=payload, timeout=self.config.timeout)
+            request_url = _join_url(self.config.base_url, "/rerank")
+            response = _post_request(
+                provider="vllm",
+                model=self.config.model,
+                url=request_url,
+                payload=payload,
+                timeout=self.config.timeout,
+            )
 
-        response.raise_for_status()
+        data = _parse_response_json(
+            provider="vllm",
+            model=self.config.model,
+            url=request_url,
+            response=response,
+        )
         latency_ms = int((perf_counter() - started_at) * 1000)
-
-        data = _as_dict(response.json())
         tokens = _extract_vllm_input_tokens(data)
         return _map_rerank_results(
             provider="vllm",
@@ -106,11 +124,13 @@ class SiliconFlowReranker:
         if not candidates or top_n <= 0:
             return []
 
+        clipped_top_n = min(top_n, len(candidates))
+
         payload = _build_payload(
             model=self.config.model,
             query=query,
             candidates=candidates,
-            top_n=top_n,
+            top_n=clipped_top_n,
             return_documents=self.config.return_documents,
         )
         headers = {
@@ -120,11 +140,21 @@ class SiliconFlowReranker:
 
         started_at = perf_counter()
         url = _join_url(self.config.base_url, "/v1/rerank")
-        response = httpx.post(url, json=payload, timeout=self.config.timeout, headers=headers)
-        response.raise_for_status()
+        response = _post_request(
+            provider="siliconflow",
+            model=self.config.model,
+            url=url,
+            payload=payload,
+            timeout=self.config.timeout,
+            headers=headers,
+        )
+        data = _parse_response_json(
+            provider="siliconflow",
+            model=self.config.model,
+            url=url,
+            response=response,
+        )
         latency_ms = int((perf_counter() - started_at) * 1000)
-
-        data = _as_dict(response.json())
         tokens = _extract_siliconflow_input_tokens(data)
         return _map_rerank_results(
             provider="siliconflow",
@@ -155,6 +185,55 @@ def _build_payload(
 
 def _join_url(base_url: str, path: str) -> str:
     return f"{base_url.rstrip('/')}/{path.lstrip('/')}"
+
+
+def _build_remote_error_message(*, provider: str, model: str, url: str, reason: str) -> str:
+    return f"Rerank request failed: provider={provider} model={model} url={url} reason={reason}"
+
+
+def _post_request(
+    *,
+    provider: str,
+    model: str,
+    url: str,
+    payload: dict[str, object],
+    timeout: float,
+    headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    try:
+        return httpx.post(url, json=payload, timeout=timeout, headers=headers)
+    except httpx.HTTPError as exc:
+        message = _build_remote_error_message(
+            provider=provider,
+            model=model,
+            url=url,
+            reason=f"request_error={exc.__class__.__name__}",
+        )
+        raise RuntimeError(message) from exc
+
+
+def _parse_response_json(*, provider: str, model: str, url: str, response: httpx.Response) -> dict[str, object]:
+    try:
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        message = _build_remote_error_message(
+            provider=provider,
+            model=model,
+            url=url,
+            reason=f"status_error={exc.__class__.__name__}",
+        )
+        raise RuntimeError(message) from exc
+
+    try:
+        return _as_dict(response.json())
+    except ValueError as exc:
+        message = _build_remote_error_message(
+            provider=provider,
+            model=model,
+            url=url,
+            reason="json_error=ValueError",
+        )
+        raise RuntimeError(message) from exc
 
 
 def _as_dict(value: object) -> dict[str, object]:

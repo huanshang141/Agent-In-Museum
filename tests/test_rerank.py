@@ -1,3 +1,4 @@
+import httpx
 import pytest
 
 from app.config import Settings
@@ -234,6 +235,110 @@ def test_vllm_reranker_fallbacks_to_rerank_endpoint_on_404(monkeypatch: pytest.M
     assert calls == ["http://localhost:8000/v1/rerank", "http://localhost:8000/rerank"]
     assert len(out) == 1
     assert out[0].score == 0.6
+
+
+def test_vllm_reranker_wraps_timeout_with_provider_context(monkeypatch: pytest.MonkeyPatch) -> None:
+    reranker = VLLMReranker(
+        VLLMRerankerConfig(
+            base_url="http://localhost:8000",
+            model="Qwen/Qwen3-Reranker-8B",
+            timeout=3.0,
+            endpoint="/v1/rerank",
+            return_documents=True,
+        )
+    )
+    candidates = [RetrievalCandidate(document_id="doc-a", source="rrf", rank=1, score=0.1, content="A")]
+
+    def fake_post(
+        url: str, *, json: dict[str, object], timeout: float, headers: dict[str, str] | None = None
+    ) -> object:
+        del json, timeout, headers
+        raise httpx.TimeoutException("timed out", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr("app.services.rerank.httpx.post", fake_post)
+
+    with pytest.raises(RuntimeError, match="provider=vllm"):
+        reranker.rerank("query", candidates, top_n=1)
+
+
+def test_remote_reranker_returns_empty_when_response_json_is_not_dict(monkeypatch: pytest.MonkeyPatch) -> None:
+    reranker = SiliconFlowReranker(
+        SiliconFlowRerankerConfig(
+            base_url="https://api.siliconflow.cn",
+            api_key="token-123",
+            model="BAAI/bge-reranker-v2-m3",
+            timeout=3.0,
+            return_documents=True,
+        )
+    )
+    candidates = [RetrievalCandidate(document_id="doc-a", source="rrf", rank=1, score=0.1, content="A")]
+
+    class FakeResponse:
+        status_code = 200
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> list[object]:
+            return ["not", "a", "dict"]
+
+    def fake_post(
+        url: str, *, json: dict[str, object], timeout: float, headers: dict[str, str] | None = None
+    ) -> FakeResponse:
+        del url, json, timeout, headers
+        return FakeResponse()
+
+    monkeypatch.setattr("app.services.rerank.httpx.post", fake_post)
+
+    assert reranker.rerank("query", candidates, top_n=1) == []
+
+
+def test_remote_rerankers_clip_top_n_to_candidate_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    vllm = VLLMReranker(
+        VLLMRerankerConfig(
+            base_url="http://localhost:8000",
+            model="Qwen/Qwen3-Reranker-8B",
+            timeout=3.0,
+            endpoint="/v1/rerank",
+            return_documents=True,
+        )
+    )
+    siliconflow = SiliconFlowReranker(
+        SiliconFlowRerankerConfig(
+            base_url="https://api.siliconflow.cn",
+            api_key="token-123",
+            model="BAAI/bge-reranker-v2-m3",
+            timeout=3.0,
+            return_documents=True,
+        )
+    )
+    candidates = [RetrievalCandidate(document_id="doc-a", source="rrf", rank=1, score=0.1, content="A")]
+
+    class FakeResponse:
+        status_code = 200
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, object]:
+            return {"results": []}
+
+    captured_payloads: list[dict[str, object]] = []
+
+    def fake_post(
+        url: str, *, json: dict[str, object], timeout: float, headers: dict[str, str] | None = None
+    ) -> FakeResponse:
+        del url, timeout, headers
+        captured_payloads.append(json)
+        return FakeResponse()
+
+    monkeypatch.setattr("app.services.rerank.httpx.post", fake_post)
+
+    vllm.rerank("query", candidates, top_n=3)
+    siliconflow.rerank("query", candidates, top_n=5)
+
+    assert captured_payloads[0]["top_n"] == 1
+    assert captured_payloads[1]["top_n"] == 1
 
 
 def test_siliconflow_reranker_sends_auth_and_maps_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
