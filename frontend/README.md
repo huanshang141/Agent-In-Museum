@@ -64,7 +64,7 @@ RAG实验台当前通过“请求参数 + 环境变量”共同控制 rerank 行
 
 ```json
 {
-  "question": "介绍这件展品的历史背景",
+  "message": "介绍这件展品的历史背景",
   "session_id": "550e8400-e29b-41d4-a716-446655440000",
   "rerank_provider": "vllm"
 }
@@ -92,15 +92,15 @@ RERANK_SILICONFLOW_TIMEOUT=10
 
 #### 当前生效规则（与实现一致）
 
-后端默认 provider 来自 `RERANK_PROVIDER`，并按选中的 provider 读取对应环境变量。
-当前请求级明确生效的字段是：`rerank_provider`。
+当前可保证的生效优先级为：请求级 `rerank_provider` > 环境默认 `RERANK_PROVIDER`。
+后端会按最终选中的 provider 读取对应环境变量。
 
 - 请求级 provider：在RAG实验台高级面板中切换 provider（如 `vllm` 或 `siliconflow`），会随请求下发并生效。
 - 环境默认值：未在请求中指定 provider 时，使用后端启动时读取的 `RERANK_PROVIDER` 及对应 provider 的环境配置。
 - provider 对应变量：
   - `vllm` 使用 `RERANK_VLLM_BASE_URL`、`RERANK_VLLM_MODEL`、`RERANK_VLLM_TIMEOUT`、`RERANK_VLLM_ENDPOINT`
   - `siliconflow` 使用 `RERANK_SILICONFLOW_BASE_URL`、`RERANK_SILICONFLOW_API_KEY`、`RERANK_SILICONFLOW_MODEL`、`RERANK_SILICONFLOW_TIMEOUT`
-- 高级字段下发说明：前端高级面板会发送 `model`、`top_n`、`timeout_ms`，但这些字段是否最终生效取决于后端是否实现对应覆盖逻辑。
+- 高级字段下发说明：前端高级面板会发送 `model`、`top_n`、`timeout_ms`。仅当后端启用对应覆盖逻辑时，这些请求级配置才会覆盖 provider 默认配置并最终生效。
 - 当前不支持：不要依赖面板中的 `base_url`、`endpoint`、`api_key` 做请求级覆盖；这些值目前仍以后端环境变量配置为准。
 
 #### RAG实验台高级面板实操
