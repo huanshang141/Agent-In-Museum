@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app.main as main_module
 import app.models  # noqa: F401
+import app.models.bm25  # noqa: F401
 from app.core import deps
 from app.database import Base
 

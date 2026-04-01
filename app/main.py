@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
+from app.services.bm25_init import init_bm25_tables
 from app.services.milvus import create_collection_if_not_exists
 from app.services.sparse_retrieval import ensure_sparse_index
 
@@ -14,6 +15,11 @@ DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://localhost:5173,http://127.0
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    try:
+        await init_bm25_tables()
+    except Exception as exc:
+        raise RuntimeError("BM25 tables initialization failed during startup") from exc
+
     try:
         await ensure_sparse_index()
     except Exception as exc:

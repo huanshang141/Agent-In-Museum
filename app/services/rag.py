@@ -12,6 +12,7 @@ from app.services.chunking import ChunkConfig, HierarchicalChunks, build_hierarc
 from app.services.milvus import COLLECTION_NAME, get_milvus_client, insert_vectors
 from app.services.rerank import RerankProvider
 from app.services.retriever import retrieve_candidates, retrieve_candidates_with_trace
+from app.services.sparse_retrieval import update_document_bm25_stats
 
 settings = get_settings()
 
@@ -119,6 +120,10 @@ async def index_document(
             l2_doc_map[chunk.chunk_id] = doc
 
         await db.flush()
+
+        # 更新L2层文档的BM25统计信息
+        for _chunk_id, doc in l2_doc_map.items():
+            await update_document_bm25_stats(db, str(doc.id), doc.content)
 
         l3_texts: list[str] = []
         l3_document_ids: list[str] = []
