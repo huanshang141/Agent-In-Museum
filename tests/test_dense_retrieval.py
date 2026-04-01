@@ -12,8 +12,8 @@ async def test_dense_retrieve_returns_l2_candidates(monkeypatch) -> None:
         assert top_k == 5
         assert exhibit_id == "exhibit-1"
         return [
-            {"entity": {"document_id": "l2-doc-id"}, "distance": 0.1},
-            {"entity": {"document_id": "l2-doc-id-2"}, "distance": 0.3},
+            {"entity": {"document_id": "l2-doc-id", "content": "商代青铜礼器内容"}, "distance": 0.1},
+            {"entity": {"document_id": "l2-doc-id-2", "content": "另一个文档内容"}, "distance": 0.3},
         ]
 
     monkeypatch.setattr("app.services.dense_retrieval.embed_query", fake_embed_query)
@@ -24,6 +24,7 @@ async def test_dense_retrieve_returns_l2_candidates(monkeypatch) -> None:
     assert hits
     assert all(isinstance(item, DenseHit) for item in hits)
     assert hits[0].document_id == "l2-doc-id"
+    assert hits[0].content == "商代青铜礼器内容"
     assert hits[0].score > hits[1].score
 
 
