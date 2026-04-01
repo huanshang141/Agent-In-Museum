@@ -29,6 +29,40 @@
         placeholder="例如：四羊方尊在商代礼制中的象征意义是什么？"
       />
 
+      <details class="rerank-panel">
+        <summary>高级重排配置</summary>
+        <div class="rerank-grid">
+          <el-select v-model="rerankProvider" data-test="rerank-provider">
+            <el-option
+              v-for="option in rerankProviderOptions"
+              :key="option"
+              :label="option"
+              :value="option"
+            />
+          </el-select>
+
+          <el-input v-model="rerankModel" placeholder="可选：rerank 模型名" data-test="rerank-model" />
+
+          <el-input-number
+            v-model="rerankTopN"
+            :min="1"
+            :step="1"
+            controls-position="right"
+            placeholder="可选：top_n"
+            data-test="rerank-top-n"
+          />
+
+          <el-input-number
+            v-model="rerankTimeoutMs"
+            :min="1"
+            :step="100"
+            controls-position="right"
+            placeholder="可选：timeout_ms"
+            data-test="rerank-timeout-ms"
+          />
+        </div>
+      </details>
+
       <div class="actions">
         <el-button type="primary" data-test="submit-btn" :disabled="!canSubmit" @click="onSubmit">
           运行实验
@@ -50,8 +84,13 @@ const props = defineProps({
 
 const emit = defineEmits(['submit'])
 
+const rerankProviderOptions = ['auto', 'heuristic', 'vllm', 'siliconflow', 'noop']
 const query = ref('')
 const selectedTemplateId = ref('')
+const rerankProvider = ref('auto')
+const rerankModel = ref('')
+const rerankTopN = ref(null)
+const rerankTimeoutMs = ref(null)
 const canSubmit = computed(() => query.value.trim().length > 0)
 
 function onTemplateChange(templateId) {
@@ -70,7 +109,13 @@ function onSubmit() {
 
   emit('submit', {
     query: trimmedQuery,
-    templateId: selectedTemplateId.value || null
+    templateId: selectedTemplateId.value || null,
+    rerankConfig: {
+      provider: rerankProvider.value,
+      model: rerankModel.value.trim() ? rerankModel.value.trim() : null,
+      top_n: rerankTopN.value,
+      timeout_ms: rerankTimeoutMs.value
+    }
   })
 }
 </script>
@@ -104,5 +149,24 @@ function onSubmit() {
 .actions {
   display: flex;
   justify-content: flex-end;
+}
+
+.rerank-panel {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.rerank-panel summary {
+  cursor: pointer;
+  color: #374151;
+  font-size: 14px;
+  user-select: none;
+}
+
+.rerank-grid {
+  margin-top: 10px;
+  display: grid;
+  gap: 10px;
 }
 </style>
