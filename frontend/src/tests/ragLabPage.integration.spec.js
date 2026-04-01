@@ -40,7 +40,13 @@ describe('RagLabPage integration', () => {
 
     expect(runRagExperiment).toHaveBeenCalledWith({
       session_id: null,
-      message: '四羊方尊有什么历史价值？'
+      message: '四羊方尊有什么历史价值？',
+      rerank_config: {
+        provider: 'auto',
+        model: null,
+        top_n: null,
+        timeout_ms: null
+      }
     })
     expect(wrapper.get('[data-test="run-answer"]').text()).toContain('四羊方尊是商代晚期青铜礼器。')
     expect(wrapper.get('[data-test="run-history"]').text()).toContain('四羊方尊有什么历史价值？')
