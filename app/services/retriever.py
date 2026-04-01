@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.services.dense_retrieval import dense_retrieve
 from app.services.fusion import rrf_fuse
-from app.services.rerank import HeuristicReranker, NoopReranker, Reranker
+from app.services.rerank import NoopReranker, Reranker, create_reranker
 from app.services.retrieval_types import RetrievalCandidate
 from app.services.sparse_retrieval import sparse_retrieve
 
@@ -65,6 +65,7 @@ async def retrieve_candidates(
     query: str,
     exhibit_id: UUID | None,
     reranker: Reranker | None = None,
+    rerank_provider: str | None = None,
 ) -> list[RetrievalCandidate]:
     total_start = time.perf_counter()
 
@@ -105,12 +106,23 @@ async def retrieve_candidates(
     rrf_ms = int((time.perf_counter() - rrf_start) * 1000)
 
     rerank_start = time.perf_counter()
-    current_reranker = reranker or HeuristicReranker()
+    current_reranker = reranker or create_reranker(settings, provider=rerank_provider)
+    selected_provider = rerank_provider or settings.rerank_provider
     try:
-        reranked = current_reranker.rerank(query=query, candidates=fused, top_n=settings.rag_rerank_top_n)
+        reranked = await asyncio.to_thread(
+            current_reranker.rerank,
+            query,
+            fused,
+            settings.rag_rerank_top_n,
+        )
     except Exception as exc:
         logger.warning("hybrid_retrieve_rerank_failed", extra={"error": str(exc)})
-        reranked = NoopReranker().rerank(query=query, candidates=fused, top_n=settings.rag_rerank_top_n)
+        reranked = await asyncio.to_thread(
+            NoopReranker().rerank,
+            query,
+            fused,
+            settings.rag_rerank_top_n,
+        )
     rerank_ms = int((time.perf_counter() - rerank_start) * 1000)
 
     total_ms = int((time.perf_counter() - total_start) * 1000)
@@ -127,6 +139,7 @@ async def retrieve_candidates(
         "rerank_out": len(reranked),
         "query_hash": hashlib.sha1(query.encode("utf-8")).hexdigest()[:12],
         "exhibit_id": str(exhibit_id) if exhibit_id else "",
+        "rerank_provider": selected_provider,
     }
 
     logger.info("hybrid_retrieval", extra=metrics)
@@ -166,6 +179,7 @@ async def retrieve_candidates_with_trace(
     query: str,
     exhibit_id: UUID | None,
     reranker: Reranker | None = None,
+    rerank_provider: str | None = None,
 ) -> tuple[list[RetrievalCandidate], dict[str, list[dict[str, Any]]]]:
     dense_task = dense_retrieve(
         query=query,
@@ -189,11 +203,21 @@ async def retrieve_candidates_with_trace(
 
     fused = rrf_fuse(dense_candidates, sparse_candidates, k=60)[: settings.rag_fusion_top_k]
 
-    current_reranker = reranker or HeuristicReranker()
+    current_reranker = reranker or create_reranker(settings, provider=rerank_provider)
     try:
-        reranked = current_reranker.rerank(query=query, candidates=fused, top_n=settings.rag_rerank_top_n)
+        reranked = await asyncio.to_thread(
+            current_reranker.rerank,
+            query,
+            fused,
+            settings.rag_rerank_top_n,
+        )
     except Exception:
-        reranked = NoopReranker().rerank(query=query, candidates=fused, top_n=settings.rag_rerank_top_n)
+        reranked = await asyncio.to_thread(
+            NoopReranker().rerank,
+            query,
+            fused,
+            settings.rag_rerank_top_n,
+        )
 
     trace = build_retrieval_trace(
         dense_candidates=dense_candidates,

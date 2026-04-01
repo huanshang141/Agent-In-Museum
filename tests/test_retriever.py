@@ -92,3 +92,91 @@ async def test_retrieve_candidates_degrades_when_reranker_fails(monkeypatch) -> 
 
     assert len(out) == 1
     assert out[0].document_id == dense_doc_id
+
+
+@pytest.mark.asyncio
+async def test_retrieve_candidates_uses_explicit_rerank_provider(monkeypatch) -> None:
+    dense_doc_id = str(uuid.uuid4())
+    seen_provider: list[str | None] = []
+
+    async def fake_dense_retrieve(query: str, exhibit_id: str | None, top_k: int):
+        del query, exhibit_id, top_k
+        return [DenseHit(document_id=dense_doc_id, score=0.95)]
+
+    async def fake_sparse_retrieve(db, query: str, exhibit_id: str | None, top_k: int):
+        del db, query, exhibit_id, top_k
+        return []
+
+    def fake_create_reranker(_settings, provider: str | None = None):
+        seen_provider.append(provider)
+        return _IdentityReranker()
+
+    monkeypatch.setattr("app.services.retriever.dense_retrieve", fake_dense_retrieve)
+    monkeypatch.setattr("app.services.retriever.sparse_retrieve", fake_sparse_retrieve)
+    monkeypatch.setattr("app.services.retriever.create_reranker", fake_create_reranker)
+
+    out = await retrieve_candidates(db=None, query="四羊方尊", exhibit_id=None, rerank_provider="vllm")
+
+    assert len(out) == 1
+    assert out[0].document_id == dense_doc_id
+    assert seen_provider == ["vllm"]
+
+
+@pytest.mark.asyncio
+async def test_retrieve_candidates_uses_settings_provider_when_missing(monkeypatch) -> None:
+    dense_doc_id = str(uuid.uuid4())
+    selected_providers: list[str] = []
+
+    async def fake_dense_retrieve(query: str, exhibit_id: str | None, top_k: int):
+        del query, exhibit_id, top_k
+        return [DenseHit(document_id=dense_doc_id, score=0.95)]
+
+    async def fake_sparse_retrieve(db, query: str, exhibit_id: str | None, top_k: int):
+        del db, query, exhibit_id, top_k
+        return []
+
+    def fake_create_reranker(local_settings, provider: str | None = None):
+        selected_providers.append(provider or local_settings.rerank_provider)
+        return _IdentityReranker()
+
+    monkeypatch.setattr("app.services.retriever.dense_retrieve", fake_dense_retrieve)
+    monkeypatch.setattr("app.services.retriever.sparse_retrieve", fake_sparse_retrieve)
+    monkeypatch.setattr("app.services.retriever.create_reranker", fake_create_reranker)
+    monkeypatch.setattr("app.services.retriever.settings.rerank_provider", "noop")
+
+    out = await retrieve_candidates(db=None, query="四羊方尊", exhibit_id=None)
+
+    assert len(out) == 1
+    assert out[0].document_id == dense_doc_id
+    assert selected_providers == ["noop"]
+
+
+@pytest.mark.asyncio
+async def test_retrieve_candidates_falls_back_to_noop_when_selected_provider_fails(monkeypatch) -> None:
+    dense_doc_id = str(uuid.uuid4())
+
+    class _FailingProviderReranker:
+        def rerank(self, query: str, candidates: list[RetrievalCandidate], top_n: int) -> list[RetrievalCandidate]:
+            del query, candidates, top_n
+            raise RuntimeError("provider rerank failed")
+
+    async def fake_dense_retrieve(query: str, exhibit_id: str | None, top_k: int):
+        del query, exhibit_id, top_k
+        return [DenseHit(document_id=dense_doc_id, score=0.95)]
+
+    async def fake_sparse_retrieve(db, query: str, exhibit_id: str | None, top_k: int):
+        del db, query, exhibit_id, top_k
+        return []
+
+    def fake_create_reranker(_settings, provider: str | None = None):
+        assert provider == "vllm"
+        return _FailingProviderReranker()
+
+    monkeypatch.setattr("app.services.retriever.dense_retrieve", fake_dense_retrieve)
+    monkeypatch.setattr("app.services.retriever.sparse_retrieve", fake_sparse_retrieve)
+    monkeypatch.setattr("app.services.retriever.create_reranker", fake_create_reranker)
+
+    out = await retrieve_candidates(db=None, query="四羊方尊", exhibit_id=None, rerank_provider="vllm")
+
+    assert len(out) == 1
+    assert out[0].document_id == dense_doc_id
