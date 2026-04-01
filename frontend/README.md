@@ -65,7 +65,7 @@ RAG实验台当前通过“请求参数 + 环境变量”共同控制 rerank 行
 ```json
 {
   "question": "介绍这件展品的历史背景",
-  "session_id": "demo-session",
+  "session_id": "550e8400-e29b-41d4-a716-446655440000",
   "rerank_provider": "vllm"
 }
 ```
