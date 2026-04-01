@@ -60,8 +60,8 @@ function normalizeRerankConfig(rerankConfig) {
 
   const provider = String(rerankConfig.provider ?? '').trim()
   const model = String(rerankConfig.model ?? '').trim()
-  const topN = rerankConfig.top_n
-  const timeoutMs = rerankConfig.timeout_ms
+  const topN = Number(rerankConfig.top_n)
+  const timeoutMs = Number(rerankConfig.timeout_ms)
 
   const normalized = {}
 
@@ -71,11 +71,11 @@ function normalizeRerankConfig(rerankConfig) {
   if (model) {
     normalized.rerank_model = model
   }
-  if (Number.isFinite(topN)) {
-    normalized.rerank_top_n = topN
+  if (Number.isFinite(topN) && topN > 0) {
+    normalized.rerank_top_n = Math.trunc(topN)
   }
-  if (Number.isFinite(timeoutMs)) {
-    normalized.rerank_timeout_ms = timeoutMs
+  if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    normalized.rerank_timeout_ms = Math.trunc(timeoutMs)
   }
 
   return normalized

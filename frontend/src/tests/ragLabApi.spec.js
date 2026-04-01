@@ -148,6 +148,64 @@ describe('runRagExperiment', () => {
     })
   })
 
+  it('normalizes numeric string rerank values to positive integers', async () => {
+    vi.mocked(request)
+      .mockResolvedValueOnce({ id: 'session-7' })
+      .mockResolvedValueOnce({ session_id: 'session-7', answer: 'debug answer', trace: EMPTY_TRACE })
+
+    await runRagExperiment({
+      message: 'hello',
+      rerank_config: {
+        provider: 'cohere',
+        model: 'rerank-v3.5',
+        top_n: '5.9',
+        timeout_ms: '1200.8'
+      }
+    })
+
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'POST',
+      url: '/api/v1/chat/ask-debug',
+      data: {
+        session_id: 'session-7',
+        message: 'hello',
+        rerank_provider: 'cohere',
+        rerank_model: 'rerank-v3.5',
+        rerank_top_n: 5,
+        rerank_timeout_ms: 1200
+      },
+      suppressErrorToast: true
+    })
+  })
+
+  it('omits non-positive numeric rerank values', async () => {
+    vi.mocked(request)
+      .mockResolvedValueOnce({ id: 'session-8' })
+      .mockResolvedValueOnce({ session_id: 'session-8', answer: 'debug answer', trace: EMPTY_TRACE })
+
+    await runRagExperiment({
+      message: 'hello',
+      rerank_config: {
+        provider: 'cohere',
+        model: 'rerank-v3.5',
+        top_n: '0',
+        timeout_ms: -50
+      }
+    })
+
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'POST',
+      url: '/api/v1/chat/ask-debug',
+      data: {
+        session_id: 'session-8',
+        message: 'hello',
+        rerank_provider: 'cohere',
+        rerank_model: 'rerank-v3.5'
+      },
+      suppressErrorToast: true
+    })
+  })
+
   it('falls back to ask endpoint on 405', async () => {
     vi.mocked(request)
       .mockResolvedValueOnce({ id: 'session-3' })
