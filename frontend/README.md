@@ -51,7 +51,7 @@ npm run build
 
 ### Rerank Provider 开发配置
 
-RAG实验台支持通过请求参数和环境变量混合控制 rerank provider。开发环境建议先配置环境变量作为默认值，再通过实验台高级面板按需覆盖。
+RAG实验台当前通过“请求参数 + 环境变量”共同控制 rerank 行为。建议先配置环境变量作为后端默认值，再在实验台按需切换 provider。
 
 #### vLLM 环境变量示例
 
@@ -73,21 +73,22 @@ RERANK_SILICONFLOW_MODEL=BAAI/bge-reranker-v2-m3
 RERANK_SILICONFLOW_TIMEOUT=10
 ```
 
-#### 配置优先级
+#### 当前生效规则（与实现一致）
 
-生效顺序为：`请求级高级配置 > 请求级provider > 环境默认值`。
+当前请求级明确生效的字段是：`rerank_provider`。
 
-- 请求级高级配置：在RAG实验台高级面板中填写 base URL、model、endpoint、timeout、api key 等字段。
-- 请求级provider：只在请求中指定 provider（如 `vllm` 或 `siliconflow`），其他参数回退到环境变量。
-- 环境默认值：未在请求中指定时，使用后端启动时读取的环境变量。
+- 请求级 provider：在RAG实验台高级面板中切换 provider（如 `vllm` 或 `siliconflow`），会随请求下发并生效。
+- 环境默认值：未在请求中指定 provider 时，使用后端启动时读取的 `RERANK_PROVIDER` 及对应 provider 的环境配置。
+- 高级字段下发说明：前端高级面板会发送 `model`、`top_n`、`timeout_ms`，但这些字段是否最终生效取决于后端是否实现对应覆盖逻辑。
+- 当前不支持：不要依赖面板中的 `base_url`、`endpoint`、`api_key` 做请求级覆盖；这些值目前仍以后端环境变量配置为准。
 
 #### RAG实验台高级面板实操
 
 1. 启动后端前设置上述环境变量，并重启服务使配置生效。
-2. 打开前端 RAG实验台，在“高级配置”中选择 `provider`。
-3. 如需覆盖默认值，在高级面板补充 `base_url`、`model`、`endpoint`、`timeout`（以及 SiliconFlow 的 `api_key`）。
-4. 运行实验，确认右侧链路中的 Rerank 阶段使用的是预期 provider 与参数。
-5. 调整配置重复运行，可快速对比不同 provider 的效果与延迟。
+2. 打开前端 RAG实验台，在“高级配置”中选择 `provider`（请求级可生效）。
+3. 可选填写 `model`、`top_n`、`timeout_ms` 用于实验；若后端支持对应覆盖逻辑，则会在 rerank 阶段体现。
+4. 运行实验，重点确认右侧链路中的 Rerank 阶段 provider 是否符合预期。
+5. 调整 provider 并重复运行，可快速对比不同 provider 的效果与延迟。
 
 ### 运行测试
 
