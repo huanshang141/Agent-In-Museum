@@ -49,6 +49,46 @@ npm run build
 4. 若后端未提供 `/api/v1/chat/ask-debug` 或未返回trace，页面会显示 `Trace unavailable` 提示，并保留回答结果。
 5. 页面会保留最近运行历史，可打开“对比最近两次”抽屉查看回答差异。
 
+### Rerank Provider 开发配置
+
+RAG实验台支持通过请求参数和环境变量混合控制 rerank provider。开发环境建议先配置环境变量作为默认值，再通过实验台高级面板按需覆盖。
+
+#### vLLM 环境变量示例
+
+```bash
+RERANK_PROVIDER=vllm
+RERANK_VLLM_BASE_URL=http://127.0.0.1:8001
+RERANK_VLLM_MODEL=BAAI/bge-reranker-v2-m3
+RERANK_VLLM_TIMEOUT=10
+RERANK_VLLM_ENDPOINT=/v1/rerank
+```
+
+#### SiliconFlow 环境变量示例
+
+```bash
+RERANK_PROVIDER=siliconflow
+RERANK_SILICONFLOW_BASE_URL=https://api.siliconflow.cn
+RERANK_SILICONFLOW_API_KEY=your_api_key_here
+RERANK_SILICONFLOW_MODEL=BAAI/bge-reranker-v2-m3
+RERANK_SILICONFLOW_TIMEOUT=10
+```
+
+#### 配置优先级
+
+生效顺序为：`请求级高级配置 > 请求级provider > 环境默认值`。
+
+- 请求级高级配置：在RAG实验台高级面板中填写 base URL、model、endpoint、timeout、api key 等字段。
+- 请求级provider：只在请求中指定 provider（如 `vllm` 或 `siliconflow`），其他参数回退到环境变量。
+- 环境默认值：未在请求中指定时，使用后端启动时读取的环境变量。
+
+#### RAG实验台高级面板实操
+
+1. 启动后端前设置上述环境变量，并重启服务使配置生效。
+2. 打开前端 RAG实验台，在“高级配置”中选择 `provider`。
+3. 如需覆盖默认值，在高级面板补充 `base_url`、`model`、`endpoint`、`timeout`（以及 SiliconFlow 的 `api_key`）。
+4. 运行实验，确认右侧链路中的 Rerank 阶段使用的是预期 provider 与参数。
+5. 调整配置重复运行，可快速对比不同 provider 的效果与延迟。
+
 ### 运行测试
 
 ```bash
