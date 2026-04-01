@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Literal, Protocol
+
+import httpx
 
 from app.config import Settings
 from app.services.retrieval_types import RetrievalCandidate
@@ -62,8 +65,37 @@ class VLLMReranker:
         self.config = config
 
     def rerank(self, query: str, candidates: list[RetrievalCandidate], top_n: int) -> list[RetrievalCandidate]:
-        del query, candidates, top_n
-        raise NotImplementedError("VLLMReranker.rerank is not implemented yet")
+        if not candidates or top_n <= 0:
+            return []
+
+        payload = _build_payload(
+            model=self.config.model,
+            query=query,
+            candidates=candidates,
+            top_n=top_n,
+            return_documents=self.config.return_documents,
+        )
+
+        started_at = perf_counter()
+        primary_url = _join_url(self.config.base_url, self.config.endpoint)
+        response = httpx.post(primary_url, json=payload, timeout=self.config.timeout)
+        if response.status_code == 404:
+            fallback_url = _join_url(self.config.base_url, "/rerank")
+            response = httpx.post(fallback_url, json=payload, timeout=self.config.timeout)
+
+        response.raise_for_status()
+        latency_ms = int((perf_counter() - started_at) * 1000)
+
+        data = _as_dict(response.json())
+        tokens = _extract_vllm_input_tokens(data)
+        return _map_rerank_results(
+            provider="vllm",
+            model=self.config.model,
+            candidates=candidates,
+            response_data=data,
+            latency_ms=latency_ms,
+            input_tokens=tokens,
+        )
 
 
 class SiliconFlowReranker:
@@ -71,8 +103,146 @@ class SiliconFlowReranker:
         self.config = config
 
     def rerank(self, query: str, candidates: list[RetrievalCandidate], top_n: int) -> list[RetrievalCandidate]:
-        del query, candidates, top_n
-        raise NotImplementedError("SiliconFlowReranker.rerank is not implemented yet")
+        if not candidates or top_n <= 0:
+            return []
+
+        payload = _build_payload(
+            model=self.config.model,
+            query=query,
+            candidates=candidates,
+            top_n=top_n,
+            return_documents=self.config.return_documents,
+        )
+        headers = {
+            "Authorization": f"Bearer {self.config.api_key}",
+            "Content-Type": "application/json",
+        }
+
+        started_at = perf_counter()
+        url = _join_url(self.config.base_url, "/v1/rerank")
+        response = httpx.post(url, json=payload, timeout=self.config.timeout, headers=headers)
+        response.raise_for_status()
+        latency_ms = int((perf_counter() - started_at) * 1000)
+
+        data = _as_dict(response.json())
+        tokens = _extract_siliconflow_input_tokens(data)
+        return _map_rerank_results(
+            provider="siliconflow",
+            model=self.config.model,
+            candidates=candidates,
+            response_data=data,
+            latency_ms=latency_ms,
+            input_tokens=tokens,
+        )
+
+
+def _build_payload(
+    *,
+    model: str,
+    query: str,
+    candidates: list[RetrievalCandidate],
+    top_n: int,
+    return_documents: bool,
+) -> dict[str, object]:
+    return {
+        "model": model,
+        "query": query,
+        "documents": [candidate.content for candidate in candidates],
+        "top_n": top_n,
+        "return_documents": return_documents,
+    }
+
+
+def _join_url(base_url: str, path: str) -> str:
+    return f"{base_url.rstrip('/')}/{path.lstrip('/')}"
+
+
+def _as_dict(value: object) -> dict[str, object]:
+    return value if isinstance(value, dict) else {}
+
+
+def _extract_vllm_input_tokens(data: dict[str, object]) -> int | None:
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
+        return None
+
+    total_tokens = usage.get("total_tokens")
+    if isinstance(total_tokens, int | float):
+        return int(total_tokens)
+    return None
+
+
+def _extract_siliconflow_input_tokens(data: dict[str, object]) -> int | None:
+    meta = data.get("meta")
+    if not isinstance(meta, list):
+        return None
+
+    total = 0
+    found = False
+    for item in meta:
+        if not isinstance(item, dict):
+            continue
+        tokens = item.get("tokens")
+        if not isinstance(tokens, dict):
+            continue
+        input_tokens = tokens.get("input_tokens")
+        if isinstance(input_tokens, int | float):
+            total += int(input_tokens)
+            found = True
+
+    return total if found else None
+
+
+def _map_rerank_results(
+    *,
+    provider: str,
+    model: str,
+    candidates: list[RetrievalCandidate],
+    response_data: dict[str, object],
+    latency_ms: int,
+    input_tokens: int | None,
+) -> list[RetrievalCandidate]:
+    results = response_data.get("results")
+    if not isinstance(results, list):
+        return []
+
+    mapped: list[RetrievalCandidate] = []
+    for result in results:
+        if not isinstance(result, dict):
+            continue
+
+        index_value = result.get("index")
+        score_value = result.get("relevance_score")
+        if not isinstance(index_value, int):
+            continue
+        if not isinstance(score_value, int | float):
+            continue
+        if index_value < 0 or index_value >= len(candidates):
+            continue
+
+        source = candidates[index_value]
+        meta: dict[str, str | int | float] = dict(source.meta)
+        meta["rerank_provider"] = provider
+        meta["rerank_model"] = model
+        meta["rerank_latency_ms"] = latency_ms
+        if input_tokens is not None:
+            meta["rerank_input_tokens"] = input_tokens
+
+        mapped.append(
+            RetrievalCandidate(
+                document_id=source.document_id,
+                source=source.source,
+                rank=len(mapped) + 1,
+                score=float(score_value),
+                content=source.content,
+                parent_id=source.parent_id,
+                level=source.level,
+                rrf_score=source.rrf_score,
+                meta=meta,
+            )
+        )
+
+    return mapped
 
 
 def create_reranker(settings: Settings, provider: RerankProvider | None = None) -> Reranker:
