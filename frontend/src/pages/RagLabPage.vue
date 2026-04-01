@@ -210,10 +210,9 @@ function formatRerankSummary(rerankConfig) {
 
   const provider = String(rerankConfig.provider ?? 'unknown').trim() || 'unknown'
   const model = String(rerankConfig.model ?? '').trim()
-  const topK = Number.isFinite(rerankConfig.top_k) ? `top_k=${rerankConfig.top_k}` : ''
-  const threshold =
-    typeof rerankConfig.score_threshold === 'number' ? `threshold=${rerankConfig.score_threshold}` : ''
-  const details = [model, topK, threshold].filter(Boolean).join(', ')
+  const topN = Number.isFinite(rerankConfig.top_n) ? `top_n=${rerankConfig.top_n}` : ''
+  const timeoutMs = Number.isFinite(rerankConfig.timeout_ms) ? `timeout_ms=${rerankConfig.timeout_ms}` : ''
+  const details = [model, topN, timeoutMs].filter(Boolean).join(', ')
 
   return details ? `重排: ${provider} (${details})` : `重排: ${provider}`
 }

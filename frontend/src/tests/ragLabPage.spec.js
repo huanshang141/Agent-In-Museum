@@ -81,10 +81,10 @@ describe('RagLabPage', () => {
     const wrapper = mount(RagLabPage)
 
     const rerankConfig = {
-      provider: 'cohere',
-      model: 'rerank-v3.5',
-      top_k: 6,
-      score_threshold: 0.25
+      provider: 'vllm',
+      model: 'bge-reranker-v2-m3',
+      top_n: 6,
+      timeout_ms: 1200
     }
 
     wrapper.findComponent(QuestionWorkbench).vm.$emit('submit', {
@@ -101,8 +101,12 @@ describe('RagLabPage', () => {
       rerank_config: rerankConfig
     })
     expect(wrapper.get('[data-test="latest-submission"]').text()).toContain('rerankConfig')
-    expect(wrapper.get('[data-test="run-answer"]').text()).toContain('cohere')
-    expect(wrapper.get('[data-test="run-history"]').text()).toContain('cohere')
+    expect(wrapper.get('[data-test="run-answer"]').text()).toContain('vllm')
+    expect(wrapper.get('[data-test="run-answer"]').text()).toContain('top_n=6')
+    expect(wrapper.get('[data-test="run-answer"]').text()).toContain('timeout_ms=1200')
+    expect(wrapper.get('[data-test="run-history"]').text()).toContain('vllm')
+    expect(wrapper.get('[data-test="run-history"]').text()).toContain('top_n=6')
+    expect(wrapper.get('[data-test="run-history"]').text()).toContain('timeout_ms=1200')
   })
 
   it('shows preview trace stage data after normal submit flow', async () => {
