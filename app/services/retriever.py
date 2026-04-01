@@ -44,6 +44,7 @@ def _as_dense_candidates(hits: list[Any]) -> list[RetrievalCandidate]:
                 source="dense",
                 rank=index,
                 score=float(score),
+                content=str(getattr(hit, "content", "")),
                 level=2,
             )
         )
