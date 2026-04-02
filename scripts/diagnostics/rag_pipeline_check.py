@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-RAG链路完整性测试脚本
+RAG链路完整性诊断脚本
 
-测试内容：
+检查内容：
 1. Dense检索（Milvus向量检索）
 2. Sparse检索（BM25稀疏检索）
 3. RRF融合（Reciprocal Rank Fusion）
@@ -10,7 +10,7 @@ RAG链路完整性测试脚本
 5. Final上下文构建
 
 使用方法：
-    cd /home/singer/Agent-In-Museum && uv run python tests/test_rag_pipeline.py
+    uv run python scripts/diagnostics/rag_pipeline_check.py
 
 预期结果：
 - Dense和Sparse返回的文档ID集合应该一致
@@ -22,13 +22,11 @@ RAG链路完整性测试脚本
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from typing import Any
 
-# 添加项目根目录到Python路径
-import os
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from app.config import get_settings
 from app.database import async_session_maker
@@ -41,20 +39,19 @@ from app.services.sparse_retrieval import sparse_retrieve
 
 async def check_data_consistency() -> dict[str, Any]:
     """检查Milvus和PostgreSQL数据一致性."""
+    from sqlalchemy import select
+
     from app.models.document import Document
     from app.services.milvus import COLLECTION_NAME, get_milvus_client
-    from sqlalchemy import select
 
     print("=== 数据一致性检查 ===")
 
     async with async_session_maker() as db:
-        # 获取PostgreSQL中的L2文档
         result = await db.execute(select(Document).where(Document.level == 2))
         pg_docs = result.scalars().all()
         pg_ids = {str(d.id) for d in pg_docs}
         print(f"PostgreSQL L2文档数: {len(pg_ids)}")
 
-    # 获取Milvus中的向量
     client = get_milvus_client()
     client.load_collection(COLLECTION_NAME)
     milvus_results = client.query(
@@ -66,7 +63,6 @@ async def check_data_consistency() -> dict[str, Any]:
     milvus_ids = {r["document_id"] for r in milvus_results}
     print(f"Milvus向量数: {len(milvus_ids)}")
 
-    # 检查一致性
     only_in_milvus = milvus_ids - pg_ids
     only_in_pg = pg_ids - milvus_ids
 
@@ -168,23 +164,18 @@ async def run_full_rag_pipeline(query: str) -> dict[str, Any]:
     print(f"Rerank provider: {settings.rerank_provider}")
 
     async with async_session_maker() as db:
-        contexts, trace = await retrieve_context_with_trace(
-            db=db, query=query, exhibit_id=None
-        )
+        contexts, trace = await retrieve_context_with_trace(db=db, query=query, exhibit_id=None)
 
-    # 检查各阶段
     stages = ["dense", "sparse", "rrf", "rerank", "final_context"]
     print("\n各阶段文档数:")
     for stage in stages:
         count = len(trace.get(stage, []))
         print(f"  {stage}: {count}")
 
-    # 检查RRF分数
     print("\nRRF阶段分数:")
     for item in trace.get("rrf", []):
         print(f"  rank={item['rank']}, score={item['score']:.4f}, id={item['document_id'][:8]}...")
 
-    # 检查Rerank是否改变了顺序
     rrf_order = [item["document_id"] for item in trace.get("rrf", [])]
     rerank_order = [item["document_id"] for item in trace.get("rerank", [])]
 
@@ -195,7 +186,6 @@ async def run_full_rag_pipeline(query: str) -> dict[str, Any]:
     else:
         print("\n✅ Rerank改变了文档顺序")
 
-    # 检查Final上下文
     print(f"\nFinal上下文数量: {len(contexts)}")
     for i, ctx in enumerate(contexts[:2], 1):
         preview = ctx[:100] + "..." if len(ctx) > 100 else ctx
@@ -214,19 +204,15 @@ async def main() -> int:
     print("RAG链路完整性测试")
     print("=" * 60)
 
-    # 1. 数据一致性检查
     consistency = await check_data_consistency()
     if not consistency["consistent"]:
         print("\n⚠️  数据不一致，建议清理Milvus并重新索引")
 
-    # 2. 测试查询
     query = "请介绍四羊方尊的历史背景与文化意义"
 
-    # 3. 单独测试各组件
     dense_candidates = await run_dense_retrieval(query)
     sparse_candidates = await run_sparse_retrieval(query)
 
-    # 4. 检查ID一致性
     dense_ids = {c.document_id for c in dense_candidates}
     sparse_ids = {c.document_id for c in sparse_candidates}
 
@@ -246,14 +232,11 @@ async def main() -> int:
     else:
         print("\n✅ Dense和Sparse文档ID完全一致")
 
-    # 5. 测试RRF融合
     if dense_candidates and sparse_candidates:
-        fused = await run_rrf_fusion(dense_candidates, sparse_candidates)
+        await run_rrf_fusion(dense_candidates, sparse_candidates)
 
-    # 6. 测试完整链路
     result = await run_full_rag_pipeline(query)
 
-    # 7. 总结
     print("\n" + "=" * 60)
     print("测试总结")
     print("=" * 60)

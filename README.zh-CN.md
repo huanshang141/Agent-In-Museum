@@ -102,3 +102,15 @@ uv run ruff check app tests scripts
 uv run ruff format --check .
 uv run pytest tests/ -v --cov=app --cov-report=term-missing
 ```
+
+## 诊断脚本
+
+诊断脚本用于手动测试和调试，位于 `scripts/diagnostics/` 目录。
+
+```bash
+# 检查 RAG 链路完整性（稠密检索、稀疏检索、RRF 融合、重排序）
+uv run python scripts/diagnostics/rag_pipeline_check.py
+
+# 检查 SiliconFlow rerank API 配置与连通性
+uv run python scripts/diagnostics/siliconflow_rerank_check.py
+```

@@ -6,16 +6,14 @@
 from __future__ import annotations
 
 import uuid
-from collections import Counter
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.services.bm25_engine import BM25Document, BM25Engine, BM25Hit
+from app.services.bm25_engine import BM25Document, BM25Engine
 from app.services.bm25_stats import BM25Stats, BM25StatsManager
 from app.services.bm25_tokenizer import (
-    BM25Tokenizer,
     add_custom_word,
     get_tokenizer,
     tokenize,

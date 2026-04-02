@@ -1,18 +1,24 @@
 #!/usr/bin/env python3
 """
-SiliconFlow Rerank 诊断测试脚本
+SiliconFlow Rerank 诊断脚本
 
 测试SiliconFlow rerank API的调用是否正常
+
+使用方法:
+    uv run python scripts/diagnostics/siliconflow_rerank_check.py
 """
 
 import asyncio
-import sys
+import json
 import os
+import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+import httpx
 
 from app.config import get_settings
-from app.services.rerank import create_reranker, RerankProvider
+from app.services.rerank import _build_payload, create_reranker
 from app.services.retrieval_types import RetrievalCandidate
 
 
@@ -49,7 +55,7 @@ def create_test_candidates() -> list[RetrievalCandidate]:
     ]
 
 
-def test_siliconflow_config():
+def test_siliconflow_config() -> bool:
     """测试SiliconFlow配置."""
     print("=== SiliconFlow 配置检查 ===")
 
@@ -69,19 +75,17 @@ def test_siliconflow_config():
         return False
 
 
-def test_siliconflow_rerank_direct():
+def test_siliconflow_rerank_direct() -> bool:
     """直接测试SiliconFlow rerank API调用."""
     print("\n=== SiliconFlow Rerank 直接调用测试 ===")
 
     settings = get_settings()
 
-    # 检查API key
     api_key = settings.rerank_siliconflow_api_key.strip()
     if not api_key:
         print("❌ 错误: rerank_siliconflow_api_key 未设置")
         return False
 
-    # 创建reranker
     try:
         reranker = create_reranker(settings, provider="siliconflow")
         print("✅ Reranker创建成功")
@@ -89,7 +93,6 @@ def test_siliconflow_rerank_direct():
         print(f"❌ 创建Reranker失败: {e}")
         return False
 
-    # 准备测试数据
     candidates = create_test_candidates()
     query = "请介绍四羊方尊的历史背景与文化意义"
     top_n = 3
@@ -98,10 +101,8 @@ def test_siliconflow_rerank_direct():
     print(f"候选文档数: {len(candidates)}")
     print(f"Top N: {top_n}")
 
-    # 执行rerank
     try:
         print("\n正在调用SiliconFlow API...")
-        import asyncio
 
         result = asyncio.get_event_loop().run_until_complete(
             asyncio.to_thread(reranker.rerank, query, candidates, top_n)
@@ -125,13 +126,11 @@ def test_siliconflow_rerank_direct():
         return False
 
 
-def test_siliconflow_payload():
+def test_siliconflow_payload() -> None:
     """测试构建的请求payload."""
     print("\n=== SiliconFlow 请求Payload检查 ===")
 
     settings = get_settings()
-
-    from app.services.rerank import _build_payload
 
     candidates = create_test_candidates()
     query = "请介绍四羊方尊的历史背景与文化意义"
@@ -156,12 +155,9 @@ def test_siliconflow_payload():
         print(f"    [{i}] {preview}")
 
 
-def test_with_real_api():
+def test_with_real_api() -> None:
     """使用真实API进行测试."""
     print("\n=== 真实API调用测试 ===")
-
-    import httpx
-    import json
 
     settings = get_settings()
 
@@ -211,29 +207,26 @@ def test_with_real_api():
         print(f"❌ 请求失败: {type(e).__name__}: {e}")
 
 
-def main():
+def main() -> int:
     """主函数."""
     print("=" * 60)
     print("SiliconFlow Rerank 诊断测试")
     print("=" * 60)
 
-    # 1. 检查配置
     config_ok = test_siliconflow_config()
 
-    # 2. 检查payload
     test_siliconflow_payload()
 
-    # 3. 直接API调用测试
     if config_ok:
         test_with_real_api()
 
-    # 4. 通过reranker接口测试
     print("\n" + "=" * 60)
     test_siliconflow_rerank_direct()
 
     print("\n" + "=" * 60)
     print("诊断完成")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

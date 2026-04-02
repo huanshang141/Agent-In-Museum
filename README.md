@@ -125,3 +125,15 @@ SILICONFLOW_API_KEY=xxx uv run pytest tests/integration/ --run-live-api -v
 # Run all tests
 uv run pytest --run-integration --run-live-api
 ```
+
+## Diagnostic Scripts
+
+Diagnostic scripts are CLI tools for manual testing and debugging. They are located in `scripts/diagnostics/`.
+
+```bash
+# Check RAG pipeline integrity (dense, sparse, RRF fusion, rerank)
+uv run python scripts/diagnostics/rag_pipeline_check.py
+
+# Check SiliconFlow rerank API configuration and connectivity
+uv run python scripts/diagnostics/siliconflow_rerank_check.py
+```
