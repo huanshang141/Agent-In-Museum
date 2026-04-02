@@ -8,6 +8,14 @@ logger = logging.getLogger(__name__)
 
 
 def _format_history(history: list[dict[str, str]]) -> str:
+    """Format chat history into a string for rewrite prompt.
+
+    Args:
+        history: List of message dicts with 'role' and 'content' keys.
+
+    Returns:
+        Formatted string with role-prefixed messages.
+    """
     lines = []
     for msg in history:
         role = msg.get("role", "user")

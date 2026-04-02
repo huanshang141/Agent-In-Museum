@@ -67,10 +67,10 @@ async def ask_multi_turn_chat(
 
     trace_items = [
         RetrievalTraceItem(
-            attempt=1,
+            attempt=result.get("attempts_used", 1),
             query=request.message,
             transform_type=result.get("trace", {}).get("transform_type"),
-            retrieved_count=len(result.get("trace", {}).get("docs", [])),
+            retrieved_count=len(result.get("retrieved_docs", [])),
             relevance_score=result.get("relevance_score", 0.0),
             is_relevant=result.get("relevance_score", 0.0) >= 0.5,
             grade_reason=result.get("trace", {}).get("grade_reason", ""),

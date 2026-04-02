@@ -95,5 +95,5 @@ async def transform_query_node(state: RAGState) -> dict[str, Any]:
     return {
         "rewritten_queries": all_queries,
         "transform_type": strategy,
-        "current_query": all_queries[0],
+        "current_query": new_queries[0] if new_queries else query,
     }

@@ -2,13 +2,23 @@ import logging
 import re
 from typing import Any
 
+from app.config import get_settings
 from app.services.rag import get_llm
 from app.services.rag_state import RAGState
 
 logger = logging.getLogger(__name__)
+settings = get_settings()
 
 
 def parse_grade_response(response: str) -> tuple[bool, float, str]:
+    """Parse LLM grading response to extract relevance, score, and reason.
+
+    Args:
+        response: Raw LLM response text containing relevance judgment.
+
+    Returns:
+        Tuple of (is_relevant, score, reason).
+    """
     is_relevant = "yes" in response.lower() or "相关" in response
     score_match = re.search(r"分数[：:]\s*([\d.]+)", response)
     score = float(score_match.group(1)) if score_match else 0.5
@@ -18,6 +28,15 @@ def parse_grade_response(response: str) -> tuple[bool, float, str]:
 
 
 def _format_docs_summary(docs: list, max_docs: int = 5) -> str:
+    """Format document list into a summary string for grading prompt.
+
+    Args:
+        docs: List of documents with content attribute.
+        max_docs: Maximum number of documents to include.
+
+    Returns:
+        Formatted summary string with numbered document excerpts.
+    """
     summaries = []
     for i, doc in enumerate(docs[:max_docs]):
         content = getattr(doc, "content", str(doc))
@@ -66,8 +85,8 @@ Rerank 平均分数: {avg_rerank_score:.3f}
         score = avg_rerank_score
         reason = f"评估失败，使用 rerank 分数: {str(e)}"
 
-    final_score = score * 0.7 + avg_rerank_score * 0.3
-    is_relevant = final_score >= 0.5
+    final_score = score * settings.rag_llm_grade_weight + avg_rerank_score * settings.rag_rerank_grade_weight
+    is_relevant = final_score >= settings.rag_relevance_threshold
 
     return {
         "is_relevant": is_relevant,
