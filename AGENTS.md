@@ -42,22 +42,40 @@ Ruff is the primary linter and formatter.
 
 #### Testing (Pytest)
 Testing is heavily reliant on `pytest` and `pytest-asyncio`.
-*   **Run all tests**: 
-    ```bash
-    uv run pytest
-    ```
-*   **Run a specific test file**: 
-    ```bash
-    uv run pytest tests/api/test_artifacts.py
-    ```
-*   **Run a single specific test function**: 
-    ```bash
-    uv run pytest tests/api/test_artifacts.py::test_create_artifact
-    ```
-*   **Run tests with coverage**: 
-    ```bash
-    uv run pytest --cov=app tests/
-    ```
+
+**Test Layers:**
+- **Unit Tests** (`tests/*.py`): Fast, isolated tests using `isolated_settings` fixture. No external dependencies.
+- **Integration Tests** (`tests/integration/*.py`): Tests requiring external services. Disabled by default.
+- **Live API Tests**: Tests requiring real API keys. Disabled by default.
+
+**Running Tests:**
+```bash
+# Run all unit tests (default, fully isolated)
+uv run pytest tests/ -v
+
+# Run integration tests (requires external services)
+uv run pytest tests/integration/ --run-integration -v
+
+# Run live API tests (requires real API keys)
+SILICONFLOW_API_KEY=xxx uv run pytest tests/integration/ --run-live-api -v
+
+# Run all tests including integration
+uv run pytest --run-integration --run-live-api
+
+# Run a specific test file
+uv run pytest tests/api/test_artifacts.py
+
+# Run a single specific test function
+uv run pytest tests/api/test_artifacts.py::test_create_artifact
+
+# Run tests with coverage
+uv run pytest --cov=app tests/
+```
+
+**Test Configuration:**
+- Unit tests automatically use `isolated_settings` fixture that ignores local `.env` files
+- Integration tests use `integration_settings` fixture that reads from environment variables only
+- API tests use `require_api_key` fixture that skips if keys are missing
 
 ---
 

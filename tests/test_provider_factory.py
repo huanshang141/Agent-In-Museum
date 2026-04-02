@@ -6,6 +6,12 @@ from app.config import Settings
 from app.providers.factory import build_embedding_client, build_llm_client
 
 
+def test_settings_defaults_are_stable_without_local_env_file():
+    """单元测试应使用隔离配置，不受本地 .env 影响"""
+    settings = Settings(_env_file=None)
+    assert settings.rerank_siliconflow_api_key == ""
+
+
 def test_settings_default_embedding_provider_is_ollama():
     settings = Settings()
     assert settings.embedding_provider == "ollama"

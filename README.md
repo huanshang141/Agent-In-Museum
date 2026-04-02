@@ -98,10 +98,30 @@ in `EMBEDDING_OLLAMA_MODEL` is available.
 
 ## Tests
 
+The test suite is organized into three layers:
+
+**Unit Tests:** Fast, isolated tests with no external dependencies. These use the `isolated_settings` fixture that ignores local `.env` files.
+
+**Integration Tests:** Tests that require external services (database, Milvus, etc.). Disabled by default to ensure tests run reliably in any environment.
+
+**Live API Tests:** Tests that require real API keys and make actual API calls. Disabled by default for security and cost reasons.
+
 Run lint + tests:
 
 ```bash
+# Lint and format check
 uv run ruff check app tests scripts
 uv run ruff format --check .
+
+# Run unit tests only (default)
 uv run pytest tests/ -v --cov=app --cov-report=term-missing
+
+# Run integration tests (requires external services)
+uv run pytest tests/integration/ --run-integration -v
+
+# Run live API tests (requires real API keys)
+SILICONFLOW_API_KEY=xxx uv run pytest tests/integration/ --run-live-api -v
+
+# Run all tests
+uv run pytest --run-integration --run-live-api
 ```
