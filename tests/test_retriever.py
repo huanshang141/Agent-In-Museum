@@ -121,7 +121,8 @@ async def test_retrieve_candidates_uses_explicit_rerank_provider(monkeypatch) ->
         del db, query, exhibit_id, top_k
         return []
 
-    def fake_create_reranker(_settings, provider: str | None = None):
+    def fake_create_reranker(_settings, provider: str | None = None, model_override: str | None = None, timeout_ms_override: int | None = None):
+        del model_override, timeout_ms_override
         seen_provider.append(provider)
         return _IdentityReranker()
 
@@ -149,7 +150,8 @@ async def test_retrieve_candidates_uses_settings_provider_when_missing(monkeypat
         del db, query, exhibit_id, top_k
         return []
 
-    def fake_create_reranker(local_settings, provider: str | None = None):
+    def fake_create_reranker(local_settings, provider: str | None = None, model_override: str | None = None, timeout_ms_override: int | None = None):
+        del model_override, timeout_ms_override
         selected_providers.append(provider or local_settings.rerank_provider)
         return _IdentityReranker()
 
@@ -182,7 +184,8 @@ async def test_retrieve_candidates_falls_back_to_noop_when_selected_provider_fai
         del db, query, exhibit_id, top_k
         return []
 
-    def fake_create_reranker(_settings, provider: str | None = None):
+    def fake_create_reranker(_settings, provider: str | None = None, model_override: str | None = None, timeout_ms_override: int | None = None):
+        del model_override, timeout_ms_override
         assert provider == "vllm"
         return _FailingProviderReranker()
 

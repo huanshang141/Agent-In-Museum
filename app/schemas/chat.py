@@ -42,6 +42,9 @@ class ChatRequest(BaseModel):
     session_id: uuid.UUID
     message: str
     rerank_provider: Literal["noop", "heuristic", "vllm", "siliconflow"] | None = None
+    rerank_model: str | None = Field(default=None, min_length=1, max_length=255)
+    rerank_top_n: int | None = Field(default=None, ge=1, le=100)
+    rerank_timeout_ms: int | None = Field(default=None, ge=100, le=10000)
 
 
 class ChatResponse(BaseModel):

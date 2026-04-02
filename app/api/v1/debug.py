@@ -61,6 +61,9 @@ async def ask_chat_debug(request: ChatRequest, db: DBSession, current_user: Curr
             query=request.message,
             exhibit_id=exhibit_id,
             rerank_provider=request.rerank_provider,
+            rerank_model=request.rerank_model,
+            rerank_top_n=request.rerank_top_n,
+            rerank_timeout_ms=request.rerank_timeout_ms,
         )
         answer = await generate_answer(request.message, contexts)
 

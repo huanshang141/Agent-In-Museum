@@ -33,8 +33,17 @@ async def test_ask_debug_returns_trace_payload(client, monkeypatch):
     assert session_response.status_code == 201
     session_id = session_response.json()["id"]
 
-    async def fake_retrieve_context_with_trace(db, query, exhibit_id=None, top_k=5, rerank_provider=None):
-        del db, exhibit_id, top_k, rerank_provider
+    async def fake_retrieve_context_with_trace(
+        db,
+        query,
+        exhibit_id=None,
+        top_k=5,
+        rerank_provider=None,
+        rerank_model=None,
+        rerank_top_n=None,
+        rerank_timeout_ms=None,
+    ):
+        del db, exhibit_id, top_k, rerank_provider, rerank_model, rerank_top_n, rerank_timeout_ms
         return ["mock context"], {
             "dense": [{"document_id": "dense-1", "rank": 1, "score": 0.91}],
             "sparse": [{"document_id": "sparse-1", "rank": 1, "score": 0.75}],
@@ -97,8 +106,17 @@ async def test_ask_debug_passes_rerank_provider(client, monkeypatch):
 
     captured = {"rerank_provider": None}
 
-    async def fake_retrieve_context_with_trace(db, query, exhibit_id=None, top_k=5, rerank_provider=None):
-        del db, query, exhibit_id, top_k
+    async def fake_retrieve_context_with_trace(
+        db,
+        query,
+        exhibit_id=None,
+        top_k=5,
+        rerank_provider=None,
+        rerank_model=None,
+        rerank_top_n=None,
+        rerank_timeout_ms=None,
+    ):
+        del db, query, exhibit_id, top_k, rerank_model, rerank_top_n, rerank_timeout_ms
         captured["rerank_provider"] = rerank_provider
         return ["mock context"], {"dense": [], "sparse": [], "rrf": [], "rerank": [], "final_context": []}
 
@@ -149,8 +167,17 @@ async def test_ask_passes_rerank_provider(client, monkeypatch):
 
     captured = {"rerank_provider": None}
 
-    async def fake_retrieve_context(db, query, exhibit_id=None, top_k=5, rerank_provider=None):
-        del db, query, exhibit_id, top_k
+    async def fake_retrieve_context(
+        db,
+        query,
+        exhibit_id=None,
+        top_k=5,
+        rerank_provider=None,
+        rerank_model=None,
+        rerank_top_n=None,
+        rerank_timeout_ms=None,
+    ):
+        del db, query, exhibit_id, top_k, rerank_model, rerank_top_n, rerank_timeout_ms
         captured["rerank_provider"] = rerank_provider
         return ["mock context"]
 
@@ -236,8 +263,17 @@ async def test_ask_debug_rolls_back_open_transaction_when_answer_generation_fail
     assert session_response.status_code == 201
     session_id = session_response.json()["id"]
 
-    async def fake_retrieve_context_with_trace(db, query, exhibit_id=None, top_k=5, rerank_provider=None):
-        del db, query, exhibit_id, top_k, rerank_provider
+    async def fake_retrieve_context_with_trace(
+        db,
+        query,
+        exhibit_id=None,
+        top_k=5,
+        rerank_provider=None,
+        rerank_model=None,
+        rerank_top_n=None,
+        rerank_timeout_ms=None,
+    ):
+        del db, query, exhibit_id, top_k, rerank_provider, rerank_model, rerank_top_n, rerank_timeout_ms
         return ["mock context"], {"dense": [], "sparse": [], "rrf": [], "rerank": [], "final_context": []}
 
     async def failing_generate_answer(query, contexts):
@@ -310,3 +346,79 @@ async def test_ask_debug_recovers_when_sparse_retrieval_errors(client, monkeypat
     assert response.status_code == 200
     payload = response.json()
     assert payload["answer"] == "fallback answer"
+
+
+@pytest.mark.asyncio
+async def test_ask_debug_passes_advanced_rerank_fields(client, monkeypatch):
+    register_response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "username": "advanced_rerank_user",
+            "email": "advanced_rerank_user@example.com",
+            "password": "secret123",
+        },
+    )
+    assert register_response.status_code == 201
+
+    login_response = await client.post(
+        "/api/v1/auth/login",
+        json={"username": "advanced_rerank_user", "password": "secret123"},
+    )
+    assert login_response.status_code == 200
+    token = login_response.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    session_response = await client.post(
+        "/api/v1/chat/sessions",
+        json={"title": "Advanced Rerank Session"},
+        headers=headers,
+    )
+    assert session_response.status_code == 201
+    session_id = session_response.json()["id"]
+
+    captured = {}
+
+    async def fake_retrieve_context_with_trace(
+        db,
+        query,
+        exhibit_id=None,
+        top_k=5,
+        rerank_provider=None,
+        rerank_model=None,
+        rerank_top_n=None,
+        rerank_timeout_ms=None,
+    ):
+        del db, query, exhibit_id, top_k
+        captured.update(
+            rerank_provider=rerank_provider,
+            rerank_model=rerank_model,
+            rerank_top_n=rerank_top_n,
+            rerank_timeout_ms=rerank_timeout_ms,
+        )
+        return ["ctx"], {"dense": [], "sparse": [], "rrf": [], "rerank": [], "final_context": []}
+
+    async def fake_generate_answer(query, contexts):
+        del query, contexts
+        return "ok"
+
+    monkeypatch.setattr(debug_api, "retrieve_context_with_trace", fake_retrieve_context_with_trace)
+    monkeypatch.setattr(debug_api, "generate_answer", fake_generate_answer)
+
+    response = await client.post(
+        "/api/v1/debug/ask-debug",
+        json={
+            "session_id": session_id,
+            "message": "问答",
+            "rerank_provider": "vllm",
+            "rerank_model": "custom-model",
+            "rerank_top_n": 10,
+            "rerank_timeout_ms": 5000,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert captured["rerank_provider"] == "vllm"
+    assert captured["rerank_model"] == "custom-model"
+    assert captured["rerank_top_n"] == 10
+    assert captured["rerank_timeout_ms"] == 5000

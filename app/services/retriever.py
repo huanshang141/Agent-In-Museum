@@ -78,6 +78,9 @@ async def retrieve_candidates(
     exhibit_id: UUID | None,
     reranker: Reranker | None = None,
     rerank_provider: RerankProvider | None = None,
+    rerank_model: str | None = None,
+    rerank_top_n: int | None = None,
+    rerank_timeout_ms: int | None = None,
 ) -> list[RetrievalCandidate]:
     total_start = time.perf_counter()
 
@@ -121,13 +124,19 @@ async def retrieve_candidates(
 
     rerank_start = time.perf_counter()
     selected_provider = rerank_provider or settings.rerank_provider
+    effective_top_n = rerank_top_n if rerank_top_n is not None else settings.rag_rerank_top_n
     try:
-        current_reranker = reranker or create_reranker(settings, provider=rerank_provider)
+        current_reranker = reranker or create_reranker(
+            settings,
+            provider=rerank_provider,
+            model_override=rerank_model,
+            timeout_ms_override=rerank_timeout_ms,
+        )
         reranked = await asyncio.to_thread(
             current_reranker.rerank,
             query,
             fused,
-            settings.rag_rerank_top_n,
+            effective_top_n,
         )
     except Exception as exc:
         logger.warning(
@@ -138,7 +147,7 @@ async def retrieve_candidates(
             NoopReranker().rerank,
             query,
             fused,
-            settings.rag_rerank_top_n,
+            effective_top_n,
         )
     rerank_ms = int((time.perf_counter() - rerank_start) * 1000)
 
@@ -197,6 +206,9 @@ async def retrieve_candidates_with_trace(
     exhibit_id: UUID | None,
     reranker: Reranker | None = None,
     rerank_provider: RerankProvider | None = None,
+    rerank_model: str | None = None,
+    rerank_top_n: int | None = None,
+    rerank_timeout_ms: int | None = None,
 ) -> tuple[list[RetrievalCandidate], dict[str, list[dict[str, Any]]]]:
     dense_task = dense_retrieve(
         query=query,
@@ -227,13 +239,19 @@ async def retrieve_candidates_with_trace(
     fused = rrf_fuse(dense_candidates, sparse_candidates, k=60)[: settings.rag_fusion_top_k]
 
     selected_provider = rerank_provider or settings.rerank_provider
+    effective_top_n = rerank_top_n if rerank_top_n is not None else settings.rag_rerank_top_n
     try:
-        current_reranker = reranker or create_reranker(settings, provider=rerank_provider)
+        current_reranker = reranker or create_reranker(
+            settings,
+            provider=rerank_provider,
+            model_override=rerank_model,
+            timeout_ms_override=rerank_timeout_ms,
+        )
         reranked = await asyncio.to_thread(
             current_reranker.rerank,
             query,
             fused,
-            settings.rag_rerank_top_n,
+            effective_top_n,
         )
     except Exception as exc:
         logger.warning(
@@ -244,7 +262,7 @@ async def retrieve_candidates_with_trace(
             NoopReranker().rerank,
             query,
             fused,
-            settings.rag_rerank_top_n,
+            effective_top_n,
         )
 
     trace = build_retrieval_trace(

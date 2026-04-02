@@ -333,7 +333,12 @@ def _map_rerank_results(
     return mapped
 
 
-def create_reranker(settings: Settings, provider: RerankProvider | None = None) -> Reranker:
+def create_reranker(
+    settings: Settings,
+    provider: RerankProvider | None = None,
+    model_override: str | None = None,
+    timeout_ms_override: int | None = None,
+) -> Reranker:
     selected_provider = provider or settings.rerank_provider
 
     if selected_provider == "noop":
@@ -341,10 +346,12 @@ def create_reranker(settings: Settings, provider: RerankProvider | None = None) 
     if selected_provider == "heuristic":
         return HeuristicReranker()
     if selected_provider == "vllm":
+        model = model_override if model_override is not None else settings.rerank_vllm_model
+        timeout = (timeout_ms_override / 1000.0) if timeout_ms_override is not None else settings.rerank_vllm_timeout
         config = VLLMRerankerConfig(
             base_url=settings.rerank_vllm_base_url,
-            model=settings.rerank_vllm_model,
-            timeout=settings.rerank_vllm_timeout,
+            model=model,
+            timeout=timeout,
             endpoint=settings.rerank_vllm_endpoint,
             return_documents=settings.rerank_return_documents,
         )
@@ -354,11 +361,15 @@ def create_reranker(settings: Settings, provider: RerankProvider | None = None) 
         if not api_key:
             raise ValueError("rerank_siliconflow_api_key is required for provider 'siliconflow'")
 
+        model = model_override if model_override is not None else settings.rerank_siliconflow_model
+        timeout = (
+            (timeout_ms_override / 1000.0) if timeout_ms_override is not None else settings.rerank_siliconflow_timeout
+        )
         config = SiliconFlowRerankerConfig(
             base_url=settings.rerank_siliconflow_base_url,
             api_key=api_key,
-            model=settings.rerank_siliconflow_model,
-            timeout=settings.rerank_siliconflow_timeout,
+            model=model,
+            timeout=timeout,
             return_documents=settings.rerank_return_documents,
         )
         return SiliconFlowReranker(config)

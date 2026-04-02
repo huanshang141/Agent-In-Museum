@@ -440,3 +440,39 @@ def test_create_reranker_raises_for_unsupported_provider() -> None:
 
     with pytest.raises(ValueError, match="Unsupported rerank provider: invalid"):
         create_reranker(settings, provider="invalid")
+
+
+def test_create_reranker_overrides_vllm_model_and_timeout() -> None:
+    settings = Settings(
+        rerank_provider="vllm",
+        rerank_vllm_base_url="http://vllm.local",
+        rerank_vllm_model="default-model",
+        rerank_vllm_timeout=5.0,
+        rerank_vllm_endpoint="/v1/rerank",
+        rerank_return_documents=True,
+    )
+
+    reranker = create_reranker(settings, provider="vllm", model_override="override-model", timeout_ms_override=3000)
+
+    assert isinstance(reranker, VLLMReranker)
+    assert reranker.config.model == "override-model"
+    assert reranker.config.timeout == 3.0
+
+
+def test_create_reranker_overrides_siliconflow_model_and_timeout() -> None:
+    settings = Settings(
+        rerank_provider="siliconflow",
+        rerank_siliconflow_base_url="https://siliconflow.example",
+        rerank_siliconflow_api_key="test-key",
+        rerank_siliconflow_model="default-model",
+        rerank_siliconflow_timeout=5.0,
+        rerank_return_documents=True,
+    )
+
+    reranker = create_reranker(
+        settings, provider="siliconflow", model_override="override-model", timeout_ms_override=8000
+    )
+
+    assert isinstance(reranker, SiliconFlowReranker)
+    assert reranker.config.model == "override-model"
+    assert reranker.config.timeout == 8.0

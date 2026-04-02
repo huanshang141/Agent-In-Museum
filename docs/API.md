@@ -58,17 +58,20 @@ POST /auth/register
 
 | 字段 | 类型 | 必填 | 描述 |
 |------|------|------|------|
-| username | string | 是 | 用户名（3-50字符） |
-| email | string | 是 | 邮箱地址 |
-| password | string | 是 | 密码（至少8位） |
+| session_id | UUID | 是 | 会话ID |
+| message | string | 是 | 用户消息内容 |
+| rerank_provider | string | 否 | 重排序提供者：`noop`、`heuristic`、`vllm`、`siliconflow` |
+| rerank_model | string | 否 | 重排序模型名称（覆盖默认配置，1-255字符） |
+| rerank_top_n | integer | 否 | 重排序返回数量（覆盖默认配置，1-100） |
+| rerank_timeout_ms | integer | 否 | 重排序超时时间（覆盖默认配置，100-10000毫秒） |
 
 **请求示例**:
 
 ```json
 {
-  "username": "john_doe",
-  "email": "john@example.com",
-  "password": "securepassword123"
+  "session_id": "550e8400-e29b-41d4-a716-446655440002",
+  "message": "请介绍一下兵马俑的历史背景",
+  "rerank_provider": "heuristic"
 }
 ```
 
@@ -410,6 +413,9 @@ Authorization: Bearer <token>
 | session_id | UUID | 是 | 会话ID |
 | message | string | 是 | 用户消息内容 |
 | rerank_provider | string | 否 | 重排序提供者：`noop`、`heuristic`、`vllm`、`siliconflow` |
+| rerank_model | string | 否 | 重排序模型名称（覆盖默认配置，1-255字符） |
+| rerank_top_n | integer | 否 | 重排序返回数量（覆盖默认配置，1-100） |
+| rerank_timeout_ms | integer | 否 | 重排序超时时间（覆盖默认配置，100-10000毫秒） |
 
 **请求示例**:
 
@@ -498,6 +504,9 @@ Authorization: Bearer <token>
 | session_id | UUID | 是 | 会话ID |
 | message | string | 是 | 用户消息内容 |
 | rerank_provider | string | 否 | 重排序提供者：`noop`、`heuristic`、`vllm`、`siliconflow` |
+| rerank_model | string | 否 | 重排序模型名称（覆盖默认配置，1-255字符） |
+| rerank_top_n | integer | 否 | 重排序返回数量（覆盖默认配置，1-100） |
+| rerank_timeout_ms | integer | 否 | 重排序超时时间（覆盖默认配置，100-10000毫秒） |
 
 **请求示例**:
 
@@ -636,7 +645,10 @@ Authorization: Bearer <token>
 {
   "session_id": "uuid",           // 必填
   "message": "string",            // 必填
-  "rerank_provider": "string"     // 可选，值：noop、heuristic、vllm、siliconflow
+  "rerank_provider": "string",    // 可选，值：noop、heuristic、vllm、siliconflow
+  "rerank_model": "string",       // 可选，重排序模型名称（1-255字符）
+  "rerank_top_n": "integer",      // 可选，重排序返回数量（1-100）
+  "rerank_timeout_ms": "integer"  // 可选，重排序超时时间（100-10000毫秒）
 }
 ```
 

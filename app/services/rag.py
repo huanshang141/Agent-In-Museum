@@ -174,11 +174,22 @@ async def retrieve_context(
     exhibit_id: uuid.UUID | None = None,
     top_k: int = 5,
     rerank_provider: RerankProvider | None = None,
+    rerank_model: str | None = None,
+    rerank_top_n: int | None = None,
+    rerank_timeout_ms: int | None = None,
 ) -> list[str]:
     del top_k
     try:
         candidates = await asyncio.wait_for(
-            retrieve_candidates(db=db, query=query, exhibit_id=exhibit_id, rerank_provider=rerank_provider),
+            retrieve_candidates(
+                db=db,
+                query=query,
+                exhibit_id=exhibit_id,
+                rerank_provider=rerank_provider,
+                rerank_model=rerank_model,
+                rerank_top_n=rerank_top_n,
+                rerank_timeout_ms=rerank_timeout_ms,
+            ),
             timeout=12,
         )
     except (TimeoutError, Exception):
@@ -229,6 +240,9 @@ async def retrieve_context_with_trace(
     exhibit_id: uuid.UUID | None = None,
     top_k: int = 5,
     rerank_provider: RerankProvider | None = None,
+    rerank_model: str | None = None,
+    rerank_top_n: int | None = None,
+    rerank_timeout_ms: int | None = None,
 ) -> tuple[list[str], dict[str, list[dict[str, Any]]]]:
     del top_k
     empty_trace = {
@@ -246,6 +260,9 @@ async def retrieve_context_with_trace(
                 query=query,
                 exhibit_id=exhibit_id,
                 rerank_provider=rerank_provider,
+                rerank_model=rerank_model,
+                rerank_top_n=rerank_top_n,
+                rerank_timeout_ms=rerank_timeout_ms,
             ),
             timeout=12,
         )
