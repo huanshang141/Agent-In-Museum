@@ -38,9 +38,14 @@
       <el-radio-group v-model="activePage" class="page-switch">
         <el-radio-button value="api">API测试</el-radio-button>
         <el-radio-button value="rag-lab">RAG实验台</el-radio-button>
+        <el-radio-button value="multi-turn-rag">Multi-Turn RAG</el-radio-button>
       </el-radio-group>
       <p class="page-hint">
-        {{ activePage === 'api' ? '当前为接口逐项验证模式' : '当前为RAG链路实验模式（含trace降级提示）' }}
+        {{ 
+          activePage === 'api' ? '当前为接口逐项验证模式' : 
+          activePage === 'rag-lab' ? '当前为RAG链路实验模式（含trace降级提示）' : 
+          '当前为Multi-Turn RAG测试模式'
+        }}
       </p>
 
       <template v-if="activePage === 'api'">
@@ -61,8 +66,11 @@
           </el-tab-pane>
         </el-tabs>
       </template>
-      <template v-else>
+      <template v-else-if="activePage === 'rag-lab'">
         <RagLabPage />
+      </template>
+      <template v-else-if="activePage === 'multi-turn-rag'">
+        <MultiTurnRagTestPage />
       </template>
     </el-main>
     
@@ -77,6 +85,7 @@ import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ApiTestCard from './components/ApiTestCard.vue'
 import RagLabPage from './pages/RagLabPage.vue'
+import MultiTurnRagTestPage from './pages/MultiTurnRagTestPage.vue'
 import { apiEndpoints, tabs } from './config/api.js'
 import { tokenManager } from './utils/request.js'
 
