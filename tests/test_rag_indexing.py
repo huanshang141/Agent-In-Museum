@@ -31,8 +31,12 @@ async def test_index_document_writes_l1_l2_and_l3_vectors(monkeypatch, db_sessio
             }
         )
 
+    async def fake_update_bm25_stats(db, document_id: str, content: str) -> None:
+        pass
+
     monkeypatch.setattr("app.services.embedding.embed_texts", fake_embed_texts)
     monkeypatch.setattr("app.services.rag.insert_vectors", fake_insert_vectors)
+    monkeypatch.setattr("app.services.rag.update_document_bm25_stats", fake_update_bm25_stats)
 
     exhibit = Exhibit(name="四羊方尊", hall="青铜馆", description="展品")
     db_session.add(exhibit)
@@ -67,8 +71,16 @@ async def test_index_document_rolls_back_documents_when_vector_insert_fails(monk
     async def failing_insert_vectors(**_kwargs) -> None:
         raise RuntimeError("milvus unavailable")
 
+    async def fake_update_bm25_stats(db, document_id: str, content: str) -> None:
+        pass
+
+    def fake_delete_vectors_by_id_sync(vector_ids: list[str]) -> None:
+        pass
+
     monkeypatch.setattr("app.services.embedding.embed_texts", fake_embed_texts)
     monkeypatch.setattr("app.services.rag.insert_vectors", failing_insert_vectors)
+    monkeypatch.setattr("app.services.rag.update_document_bm25_stats", fake_update_bm25_stats)
+    monkeypatch.setattr("app.services.rag._delete_vectors_by_id_sync", fake_delete_vectors_by_id_sync)
 
     exhibit = Exhibit(name="错金银云纹铜犀尊", hall="青铜馆", description="展品")
     db_session.add(exhibit)

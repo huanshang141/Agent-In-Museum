@@ -78,22 +78,25 @@ async def test_retrieve_context_uses_hybrid_candidates(monkeypatch, db_session):
     await db_session.commit()
     await db_session.refresh(child)
 
-    async def fake_retrieve_candidates(db, query: str, exhibit_id, reranker=None, rerank_provider=None):
-        del db, query, exhibit_id, reranker, rerank_provider
+    child_content = child.content
+    parent_content = parent.content
+    child_id = str(child.id)
+
+    async def fake_retrieve_candidates(db, query: str, exhibit_id, reranker=None, rerank_provider=None, **kwargs):
+        del db, query, exhibit_id, reranker, rerank_provider, kwargs
         return [
-            RetrievalCandidate(document_id=str(child.id), source="rrf", rank=1, score=0.9),
+            RetrievalCandidate(document_id=child_id, source="rrf", rank=1, score=0.9),
         ]
 
     monkeypatch.setattr("app.services.rag.retrieve_candidates", fake_retrieve_candidates)
 
     contexts = await retrieve_context(db=db_session, query="请介绍四羊方尊", exhibit_id=exhibit.id)
 
-    assert child.content in contexts
-    assert parent.content in contexts
-    assert contexts.count(parent.content) == 1
+    assert child_content in contexts
+    assert parent_content in contexts
+    assert contexts.count(parent_content) == 1
 
-    # ensure DB still queryable in test transaction
-    result = await db_session.execute(select(Document).where(Document.exhibit_id == exhibit.id))
+    result = await db_session.execute(select(Document).where(Document.id == child.id))
     assert result.scalars().all()
 
 
@@ -113,10 +116,17 @@ async def test_retrieve_context_with_trace_includes_parent_context(monkeypatch, 
     await db_session.commit()
     await db_session.refresh(child)
 
-    async def fake_retrieve_candidates_with_trace(db, query: str, exhibit_id, reranker=None, rerank_provider=None):
-        del db, query, exhibit_id, reranker, rerank_provider
+    child_content = child.content
+    parent_content = parent.content
+    child_id = str(child.id)
+    parent_id = str(parent.id)
+
+    async def fake_retrieve_candidates_with_trace(
+        db, query: str, exhibit_id, reranker=None, rerank_provider=None, **kwargs
+    ):
+        del db, query, exhibit_id, reranker, rerank_provider, kwargs
         return (
-            [RetrievalCandidate(document_id=str(child.id), source="rrf", rank=1, score=0.9)],
+            [RetrievalCandidate(document_id=child_id, source="rrf", rank=1, score=0.9)],
             {"dense": [], "sparse": [], "rrf": [], "rerank": [], "final_context": []},
         )
 
@@ -124,7 +134,7 @@ async def test_retrieve_context_with_trace_includes_parent_context(monkeypatch, 
 
     contexts, trace = await retrieve_context_with_trace(db=db_session, query="请介绍曾侯乙编钟", exhibit_id=exhibit.id)
 
-    assert child.content in contexts
-    assert parent.content in contexts
-    assert contexts.count(parent.content) == 1
-    assert [row["document_id"] for row in trace["final_context"]] == [str(child.id), str(parent.id)]
+    assert child_content in contexts
+    assert parent_content in contexts
+    assert contexts.count(parent_content) == 1
+    assert [row["document_id"] for row in trace["final_context"]] == [child_id, parent_id]
