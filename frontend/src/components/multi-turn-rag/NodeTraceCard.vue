@@ -6,6 +6,11 @@
       { expanded: expanded, failed: isFailed }
     ]"
     @click="toggleExpand"
+    @keyup.enter="toggleExpand"
+    @keyup.space="toggleExpand"
+    tabindex="0"
+    role="button"
+    :aria-expanded="hasDetails ? expanded : undefined"
   >
     <div class="card-header">
       <span class="node-icon">{{ nodeConfig.icon }}</span>
