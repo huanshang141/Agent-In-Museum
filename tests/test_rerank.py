@@ -40,6 +40,18 @@ def test_heuristic_reranker_promotes_keyword_overlap() -> None:
     assert out[0].document_id == "b"
 
 
+def test_heuristic_reranker_promotes_exact_phrase_match() -> None:
+    reranker = HeuristicReranker()
+    data = [
+        RetrievalCandidate(document_id="a", source="rrf", rank=1, score=0.9, rrf_score=0.9, content="泛化描述"),
+        RetrievalCandidate(
+            document_id="b", source="rrf", rank=2, score=0.1, rrf_score=0.1, content="四羊方尊是商代礼器"
+        ),
+    ]
+    out = reranker.rerank("四羊方尊", data, top_n=2)
+    assert out[0].document_id == "b"
+
+
 def test_create_reranker_uses_explicit_provider_first() -> None:
     settings = Settings(rerank_provider="heuristic")
 

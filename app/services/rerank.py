@@ -40,13 +40,13 @@ class HeuristicReranker:
             if not candidate.content:
                 return candidate.rrf_score
 
-            # 分词后计算重叠
             content_tokens = set(tokenize(candidate.content))
-            overlap = sum(1 for token in tokens if token in content_tokens)
+            token_overlap = sum(1 for token in tokens if token in content_tokens)
 
             length_penalty = len(candidate.content) / 5000.0
-            level_bonus = 0.1 if candidate.level == 2 else 0.0
-            return candidate.rrf_score + overlap * 0.05 + level_bonus - length_penalty
+            exact_phrase_bonus = 1.0 if query in candidate.content else 0.0
+            base_rrf = candidate.rrf_score * 0.25
+            return base_rrf + token_overlap * 0.6 + exact_phrase_bonus - length_penalty
 
         return sorted(candidates, key=candidate_score, reverse=True)[:top_n]
 
