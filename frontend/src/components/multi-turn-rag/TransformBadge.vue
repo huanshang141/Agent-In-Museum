@@ -2,7 +2,7 @@
   <div v-if="transformType" class="transform-badge">
     <div class="connector-line"></div>
     <div class="badge-content">
-      <span class="transform-icon">🔄</span>
+      <span class="transform-icon" aria-hidden="true">🔄</span>
       <span class="transform-label">TRANSFORM: {{ transformLabel }}</span>
       <span v-if="newQuery" class="new-query">{{ truncatedQuery }}</span>
     </div>
