@@ -1,8 +1,8 @@
 import logging
 from typing import Any
 
-from app.services.rag_state import RAGState
 from app.services.rag import generate_answer
+from app.services.rag_state import RAGState
 
 logger = logging.getLogger(__name__)
 

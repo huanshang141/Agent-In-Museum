@@ -51,3 +51,33 @@ async def test_transform_query_node_second_attempt():
         result = await transform_query_node(state)
 
     assert result["transform_type"] == "hyde"
+
+
+@pytest.mark.asyncio
+async def test_transform_query_node_hyde():
+    state: RAGState = {
+        "original_query": "故宫门票",
+        "attempt_count": 2,
+        "max_attempts": 3,
+    }
+
+    with patch("app.services.rag_nodes.transform.generate_hyde_query") as mock_hyde:
+        mock_hyde.return_value = ["假设文档内容"]
+        result = await transform_query_node(state)
+
+    assert result["transform_type"] == "hyde"
+
+
+@pytest.mark.asyncio
+async def test_transform_query_node_multi_query():
+    state: RAGState = {
+        "original_query": "故宫门票",
+        "attempt_count": 3,
+        "max_attempts": 3,
+    }
+
+    with patch("app.services.rag_nodes.transform.generate_multi_queries") as mock_multi:
+        mock_multi.return_value = ["子问题1", "子问题2"]
+        result = await transform_query_node(state)
+
+    assert result["transform_type"] == "multi_query"

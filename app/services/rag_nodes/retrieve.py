@@ -3,8 +3,8 @@ from typing import Any
 from uuid import UUID
 
 from app.services.rag_state import RAGState
-from app.services.retriever import retrieve_candidates
 from app.services.rerank import RerankProvider
+from app.services.retriever import retrieve_candidates
 
 logger = logging.getLogger(__name__)
 
