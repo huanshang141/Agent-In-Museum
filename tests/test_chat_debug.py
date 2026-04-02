@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy import text
 
 import app.api.v1.chat as chat_api
+import app.api.v1.debug as debug_api
 
 
 @pytest.mark.asyncio
@@ -46,11 +47,11 @@ async def test_ask_debug_returns_trace_payload(client, monkeypatch):
         del contexts
         return f"answer:{query}"
 
-    monkeypatch.setattr(chat_api, "retrieve_context_with_trace", fake_retrieve_context_with_trace)
-    monkeypatch.setattr(chat_api, "generate_answer", fake_generate_answer)
+    monkeypatch.setattr(debug_api, "retrieve_context_with_trace", fake_retrieve_context_with_trace)
+    monkeypatch.setattr(debug_api, "generate_answer", fake_generate_answer)
 
     response = await client.post(
-        "/api/v1/chat/ask-debug",
+        "/api/v1/debug/ask-debug",
         json={"session_id": session_id, "message": "四羊方尊有什么历史价值？"},
         headers=headers,
     )
@@ -105,11 +106,11 @@ async def test_ask_debug_passes_rerank_provider(client, monkeypatch):
         del query, contexts
         return "ok"
 
-    monkeypatch.setattr(chat_api, "retrieve_context_with_trace", fake_retrieve_context_with_trace)
-    monkeypatch.setattr(chat_api, "generate_answer", fake_generate_answer)
+    monkeypatch.setattr(debug_api, "retrieve_context_with_trace", fake_retrieve_context_with_trace)
+    monkeypatch.setattr(debug_api, "generate_answer", fake_generate_answer)
 
     response = await client.post(
-        "/api/v1/chat/ask-debug",
+        "/api/v1/debug/ask-debug",
         json={"session_id": session_id, "message": "问答", "rerank_provider": "vllm"},
         headers=headers,
     )
@@ -199,7 +200,7 @@ async def test_ask_debug_invalid_rerank_provider_returns_422(client):
     session_id = session_response.json()["id"]
 
     response = await client.post(
-        "/api/v1/chat/ask-debug",
+        "/api/v1/debug/ask-debug",
         json={"session_id": session_id, "message": "问答", "rerank_provider": "invalid-provider"},
         headers=headers,
     )
@@ -243,11 +244,11 @@ async def test_ask_debug_rolls_back_open_transaction_when_answer_generation_fail
         del query, contexts
         raise RuntimeError("simulated llm failure")
 
-    monkeypatch.setattr(chat_api, "retrieve_context_with_trace", fake_retrieve_context_with_trace)
-    monkeypatch.setattr(chat_api, "generate_answer", failing_generate_answer)
+    monkeypatch.setattr(debug_api, "retrieve_context_with_trace", fake_retrieve_context_with_trace)
+    monkeypatch.setattr(debug_api, "generate_answer", failing_generate_answer)
 
     response = await client.post(
-        "/api/v1/chat/ask-debug",
+        "/api/v1/debug/ask-debug",
         json={"session_id": session_id, "message": "请介绍四羊方尊"},
         headers=headers,
     )
@@ -298,10 +299,10 @@ async def test_ask_debug_recovers_when_sparse_retrieval_errors(client, monkeypat
 
     monkeypatch.setattr("app.services.retriever.dense_retrieve", fake_dense_retrieve)
     monkeypatch.setattr("app.services.retriever.sparse_retrieve", failing_sparse_retrieve)
-    monkeypatch.setattr(chat_api, "generate_answer", fake_generate_answer)
+    monkeypatch.setattr(debug_api, "generate_answer", fake_generate_answer)
 
     response = await client.post(
-        "/api/v1/chat/ask-debug",
+        "/api/v1/debug/ask-debug",
         json={"session_id": session_id, "message": "请介绍四羊方尊"},
         headers=headers,
     )
