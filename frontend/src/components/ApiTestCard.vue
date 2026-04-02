@@ -81,7 +81,13 @@ const response = ref(null)
 // 初始化表单数据
 const formData = reactive({})
 props.endpoint.fields.forEach(field => {
-  formData[field.name] = field.default !== undefined ? field.default : ''
+  if (field.default !== undefined) {
+    formData[field.name] = field.default
+  } else if (field.type === 'number') {
+    formData[field.name] = null
+  } else {
+    formData[field.name] = ''
+  }
 })
 
 const methodType = computed(() => {
@@ -127,13 +133,14 @@ const handleSubmit = async () => {
     let url = props.endpoint.path
     const data = { ...formData }
 
-    // 处理路径参数，并将空字符串转换为 null
+    // 处理路径参数，并清理空值
     props.endpoint.fields.forEach(field => {
       if (url.includes(`{${field.name}}`)) {
         url = url.replace(`{${field.name}}`, data[field.name])
         delete data[field.name]
+      } else if (field.type === 'number' && (data[field.name] === null || data[field.name] === '')) {
+        delete data[field.name]
       } else if (data[field.name] === '') {
-        // 将空字符串转换为 null（适用于可选字段）
         data[field.name] = null
       }
     })
