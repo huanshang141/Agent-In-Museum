@@ -3,8 +3,6 @@ import logging
 from typing import Any, cast
 from uuid import UUID
 
-from langgraph.graph import END, StateGraph
-
 from app.services.rag import generate_answer, retrieve_context
 from app.services.rag_nodes import (
     generate_node,
@@ -25,35 +23,6 @@ def should_continue(state: RAGState) -> str:
     if state.get("attempt_count", 0) >= state.get("max_attempts", 2):
         return "generate"
     return "transform_query"
-
-
-def build_multi_turn_rag_graph():
-    graph = StateGraph(RAGState)
-
-    graph.add_node("rewrite_question", rewrite_question_node)
-    graph.add_node("retrieve", retrieve_node)
-    graph.add_node("grade_documents", grade_documents_node)
-    graph.add_node("transform_query", transform_query_node)
-    graph.add_node("generate", generate_node)
-
-    graph.set_entry_point("rewrite_question")
-
-    graph.add_edge("rewrite_question", "retrieve")
-    graph.add_edge("retrieve", "grade_documents")
-
-    graph.add_conditional_edges(
-        "grade_documents",
-        should_continue,
-        {
-            "generate": "generate",
-            "transform_query": "transform_query",
-        },
-    )
-
-    graph.add_edge("transform_query", "retrieve")
-    graph.add_edge("generate", END)
-
-    return graph.compile()
 
 
 async def run_multi_turn_rag(
