@@ -11,6 +11,7 @@ Welcome to the MuseAI project (Museum AI Digital Curation and Guide System). Thi
 *   **Backend (`/app`)**: Python 3.12+, FastAPI, Pydantic, SQLAlchemy, Langchain, Milvus, Redis, PostgreSQL.
 *   **Frontend (`/frontend`)**: Vue 3, Vite, Element Plus, Axios.
 *   **Tests (`/tests`)**: Pytest.
+*   **Scripts (`/scripts`)**: Utility scripts including `verify_debt_remediation.sh` for one-command verification.
 *   **Diagnostics (`/scripts/diagnostics`)**: CLI diagnostic scripts for manual testing and debugging.
 
 ---

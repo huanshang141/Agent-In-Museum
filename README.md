@@ -126,6 +126,20 @@ SILICONFLOW_API_KEY=xxx uv run pytest tests/integration/ --run-live-api -v
 uv run pytest --run-integration --run-live-api
 ```
 
+## Midterm Debt Remediation Verification
+
+Run the one-command verification script to validate the midterm debt remediation:
+
+```bash
+bash scripts/verify_debt_remediation.sh
+```
+
+This runs:
+- Ruff linting checks
+- Python unit tests
+- Frontend tests
+- Frontend build
+
 ## Diagnostic Scripts
 
 Diagnostic scripts are CLI tools for manual testing and debugging. They are located in `scripts/diagnostics/`.

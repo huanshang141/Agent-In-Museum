@@ -103,6 +103,20 @@ uv run ruff format --check .
 uv run pytest tests/ -v --cov=app --cov-report=term-missing
 ```
 
+## 中期偿债验收
+
+运行一键验收脚本验证中期偿债结果：
+
+```bash
+bash scripts/verify_debt_remediation.sh
+```
+
+该脚本将执行：
+- Ruff 代码检查
+- Python 单元测试
+- 前端测试
+- 前端构建
+
 ## 诊断脚本
 
 诊断脚本用于手动测试和调试，位于 `scripts/diagnostics/` 目录。
