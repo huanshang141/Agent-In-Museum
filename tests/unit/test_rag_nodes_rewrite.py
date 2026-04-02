@@ -40,3 +40,24 @@ async def test_rewrite_question_node_with_history():
 
     assert "故宫" in result["current_query"]
     assert "trace" in result
+
+
+@pytest.mark.asyncio
+async def test_rewrite_question_node_llm_failure():
+    state: RAGState = {
+        "original_query": "它是什么时候建的?",
+        "chat_history": [
+            {"role": "user", "content": "故宫在哪里?"},
+            {"role": "assistant", "content": "故宫位于北京中心。"},
+        ],
+        "current_query": "",
+        "attempt_count": 0,
+        "max_attempts": 2,
+    }
+
+    with patch("app.services.rag_nodes.rewrite.get_llm") as mock_get_llm:
+        mock_get_llm.side_effect = Exception("LLM error")
+        result = await rewrite_question_node(state)
+
+    # Should fallback to original query
+    assert result["current_query"] == "它是什么时候建的?"
