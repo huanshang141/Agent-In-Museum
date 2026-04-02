@@ -1,6 +1,6 @@
 <template>
   <div class="attempt-group" :class="{ failed: !isRelevant }">
-    <div class="attempt-header" @click="toggleExpand">
+    <div class="attempt-header" tabindex="0" role="button" @click="toggleExpand" @keyup.enter="toggleExpand" @keyup.space="toggleExpand" :aria-expanded="expanded">
       <span class="attempt-icon">{{ isRelevant ? '✅' : '❌' }}</span>
       <span class="attempt-label">Attempt {{ attemptNumber }}</span>
       <span v-if="relevanceScore !== undefined" class="attempt-score">
