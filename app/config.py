@@ -72,6 +72,12 @@ class Settings(BaseSettings):
     rerank_siliconflow_model: str = "BAAI/bge-reranker-v2-m3"
     rerank_siliconflow_timeout: float = 3.0
 
+    rag_max_attempts: int = 2
+    rag_llm_grade_weight: float = 0.7
+    rag_rerank_grade_weight: float = 0.3
+    rag_relevance_threshold: float = 0.5
+    rag_multi_turn_timeout: int = 60
+
     @property
     def embedding_vector_dimension(self) -> int:
         """获取当前配置embedding模型的向量维度"""
