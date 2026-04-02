@@ -65,17 +65,40 @@ async def ask_multi_turn_chat(
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Failed to generate answer") from exc
 
-    trace_items = [
-        RetrievalTraceItem(
-            attempt=result.get("attempts_used", 1),
-            query=request.message,
-            transform_type=result.get("trace", {}).get("transform_type"),
-            retrieved_count=len(result.get("retrieved_docs", [])),
-            relevance_score=result.get("relevance_score", 0.0),
-            is_relevant=result.get("relevance_score", 0.0) >= 0.5,
-            grade_reason=result.get("trace", {}).get("grade_reason", ""),
-        )
-    ]
+    trace_data = result.get("trace", {})
+    rewrite_info = trace_data.get("rewrite", {})
+    attempts_data = result.get("attempts", [])
+
+    if attempts_data:
+        trace_items = [
+            RetrievalTraceItem(
+                attempt=attempt.get("attempt", idx + 1),
+                query=attempt.get("query", ""),
+                original_query=attempt.get("original_query", ""),
+                rewritten_query=attempt.get("rewritten_query"),
+                transform_type=attempt.get("transform_type"),
+                retrieved_count=attempt.get("retrieved_count", 0),
+                relevance_score=attempt.get("relevance_score", 0.0),
+                is_relevant=attempt.get("is_relevant", False),
+                grade_reason=attempt.get("grade_reason", ""),
+            )
+            for idx, attempt in enumerate(attempts_data)
+        ]
+    else:
+        rewritten_query = rewrite_info.get("rewritten")
+        trace_items = [
+            RetrievalTraceItem(
+                attempt=result.get("attempts_used", 1),
+                query=rewritten_query or request.message,
+                original_query=request.message,
+                rewritten_query=rewritten_query,
+                transform_type=trace_data.get("transform_type"),
+                retrieved_count=len(result.get("retrieved_docs", [])),
+                relevance_score=result.get("relevance_score", 0.0),
+                is_relevant=result.get("relevance_score", 0.0) >= 0.5,
+                grade_reason=trace_data.get("grade_reason", ""),
+            )
+        ]
 
     return MultiTurnChatResponse(
         session_id=session.id,

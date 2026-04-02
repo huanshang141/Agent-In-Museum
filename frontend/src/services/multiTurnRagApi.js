@@ -19,11 +19,14 @@ export function normalizeMultiTurnResponse(payload) {
     trace: attempts.map((item) => ({
       attempt: item.attempt ?? 1,
       query: item.query ?? '',
+      original_query: item.original_query ?? item.query ?? '',
+      rewritten_query: item.rewritten_query ?? null,
       transform_type: item.transform_type ?? null,
-      retrieved_count: item.retrieved_count ?? 0,
-      relevance_score: item.relevance_score ?? 0.0,
-      is_relevant: item.is_relevant ?? false,
-      grade_reason: item.grade_reason ?? ''
+      retrievedCount: item.retrieved_count ?? 0,
+      relevanceScore: item.relevance_score ?? 0.0,
+      isRelevant: item.is_relevant ?? false,
+      gradeReason: item.grade_reason ?? '',
+      showRewrite: item.rewritten_query !== null && item.rewritten_query !== undefined
     }))
   }
 }

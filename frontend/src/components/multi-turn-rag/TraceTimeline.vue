@@ -31,17 +31,18 @@
         <AttemptGroup
           :attempt-number="index + 1"
           :query="attempt.query"
+          :original-query="attempt.original_query"
+          :rewritten-query="attempt.rewritten_query"
           :retrieved-count="attempt.retrievedCount"
           :relevance-score="attempt.relevanceScore"
           :is-relevant="attempt.isRelevant"
           :grade-reason="attempt.gradeReason"
-          :transform-type="attempt.transformType"
-          :show-rewrite="attempt.showRewrite !== false"
+          :transform-type="attempt.transform_type"
         />
         
         <TransformBadge
           v-if="shouldShowTransform(index)"
-          :transform-type="trace[index + 1]?.transformType"
+          :transform-type="trace[index + 1]?.transform_type"
           :new-query="trace[index + 1]?.query"
         />
         

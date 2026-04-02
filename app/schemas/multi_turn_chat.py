@@ -17,6 +17,8 @@ class MultiTurnChatRequest(BaseModel):
 class RetrievalTraceItem(BaseModel):
     attempt: int
     query: str
+    original_query: str
+    rewritten_query: str | None = None
     transform_type: str | None = None
     retrieved_count: int
     relevance_score: float

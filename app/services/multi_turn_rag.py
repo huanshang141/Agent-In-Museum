@@ -11,7 +11,7 @@ from app.services.rag_nodes import (
     rewrite_question_node,
     transform_query_node,
 )
-from app.services.rag_state import RAGState
+from app.services.rag_state import AttemptTrace, RAGState
 from app.services.rerank import RerankProvider
 
 logger = logging.getLogger(__name__)
@@ -50,6 +50,7 @@ async def run_multi_turn_rag(
         "max_attempts": max_attempts,
         "final_answer": "",
         "trace": {},
+        "attempts": [],
     }
 
     try:
@@ -74,6 +75,20 @@ async def run_multi_turn_rag(
     return result
 
 
+def _record_attempt(state: dict[str, Any], rewrite_info: dict[str, Any]) -> AttemptTrace:
+    return {
+        "attempt": state.get("attempt_count", 1),
+        "query": state.get("current_query", ""),
+        "original_query": state.get("original_query", ""),
+        "rewritten_query": rewrite_info.get("rewritten"),
+        "transform_type": state.get("transform_type") or None,
+        "retrieved_count": len(state.get("retrieved_docs", [])),
+        "relevance_score": state.get("relevance_score", 0.0),
+        "is_relevant": state.get("is_relevant", False),
+        "grade_reason": state.get("grade_reason", ""),
+    }
+
+
 async def _run_graph_with_db(
     initial_state: RAGState,
     db,
@@ -84,7 +99,9 @@ async def _run_graph_with_db(
 ) -> dict[str, Any]:
     state: dict[str, Any] = dict(initial_state)
 
-    state.update(await rewrite_question_node(cast(RAGState, state)))
+    rewrite_result = await rewrite_question_node(cast(RAGState, state))
+    state.update(rewrite_result)
+    rewrite_info = rewrite_result.get("trace", {}).get("rewrite", {})
 
     max_attempts = state.get("max_attempts", 2)
     for attempt in range(max_attempts):
@@ -103,11 +120,16 @@ async def _run_graph_with_db(
 
         state.update(await grade_documents_node(cast(RAGState, state)))
 
+        attempts = state.get("attempts", [])
+        attempts.append(_record_attempt(state, rewrite_info if attempt == 0 else {}))
+        state["attempts"] = attempts
+
         if state.get("is_relevant", False):
             break
 
         if attempt < max_attempts - 1:
-            state.update(await transform_query_node(cast(RAGState, state)))
+            transform_result = await transform_query_node(cast(RAGState, state))
+            state.update(transform_result)
 
     state.update(await generate_node(cast(RAGState, state)))
 
@@ -116,6 +138,7 @@ async def _run_graph_with_db(
         "attempts_used": state.get("attempt_count", 1),
         "relevance_score": state.get("relevance_score", 0.0),
         "trace": state.get("trace", {}),
+        "attempts": state.get("attempts", []),
     }
 
 

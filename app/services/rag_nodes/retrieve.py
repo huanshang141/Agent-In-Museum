@@ -18,7 +18,9 @@ async def retrieve_node(
     rerank_top_n: int | None = None,
 ) -> dict[str, Any]:
     query = state["current_query"]
+    original_query = state.get("original_query", "")
     attempt = state.get("attempt_count", 0)
+    logger.info("retrieve_node_started", extra={"query": query, "original_query": original_query, "attempt": attempt})
 
     try:
         candidates = await retrieve_candidates(

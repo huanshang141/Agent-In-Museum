@@ -3,6 +3,20 @@ from typing import Any, TypedDict
 from app.services.retrieval_types import RetrievalCandidate
 
 
+class AttemptTrace(TypedDict):
+    """Trace for a single retrieval attempt."""
+
+    attempt: int
+    query: str
+    original_query: str
+    rewritten_query: str | None
+    transform_type: str | None
+    retrieved_count: int
+    relevance_score: float
+    is_relevant: bool
+    grade_reason: str
+
+
 class RAGState(TypedDict):
     """State for Multi-Turn RAG Graph."""
 
@@ -20,3 +34,4 @@ class RAGState(TypedDict):
     max_attempts: int
     final_answer: str
     trace: dict[str, Any]
+    attempts: list[AttemptTrace]

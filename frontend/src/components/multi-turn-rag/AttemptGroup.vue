@@ -1,7 +1,7 @@
 <template>
-  <div class="attempt-group" :class="{ failed: !isRelevant }">
+  <div class="attempt-group" :class="{ failed: isRelevant === false }">
     <div class="attempt-header" tabindex="0" role="button" @click="toggleExpand" @keyup.enter="toggleExpand" @keyup.space="toggleExpand" :aria-expanded="expanded">
-      <span class="attempt-icon">{{ isRelevant ? '✅' : '❌' }}</span>
+      <span class="attempt-icon">{{ relevanceIcon }}</span>
       <span class="attempt-label">Attempt {{ attemptNumber }}</span>
       <span v-if="relevanceScore !== undefined" class="attempt-score">
         Score: {{ relevanceScore.toFixed(2) }}
@@ -13,9 +13,9 @@
 
     <div v-show="expanded" class="attempt-nodes">
       <NodeTraceCard
-        v-if="showRewrite && query"
+        v-if="rewrittenQuery"
         node-type="REWRITE"
-        :query-text="query"
+        :query-text="rewrittenQuery"
         :transform-type="transformType"
       />
       <NodeTraceCard
@@ -34,7 +34,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { ArrowDown, ArrowUp } from '@element-plus/icons-vue'
 import NodeTraceCard from './NodeTraceCard.vue'
 
@@ -47,6 +47,14 @@ const props = defineProps({
     type: String,
     default: ''
   },
+  originalQuery: {
+    type: String,
+    default: ''
+  },
+  rewrittenQuery: {
+    type: String,
+    default: null
+  },
   retrievedCount: {
     type: Number,
     default: undefined
@@ -57,7 +65,7 @@ const props = defineProps({
   },
   isRelevant: {
     type: Boolean,
-    default: true
+    default: undefined
   },
   gradeReason: {
     type: String,
@@ -69,11 +77,16 @@ const props = defineProps({
   },
   showRewrite: {
     type: Boolean,
-    default: true
+    default: false
   }
 })
 
 const expanded = ref(true)
+
+const relevanceIcon = computed(() => {
+  if (props.isRelevant === undefined) return '❓'
+  return props.isRelevant ? '✅' : '❌'
+})
 
 function toggleExpand() {
   expanded.value = !expanded.value

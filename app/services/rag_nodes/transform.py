@@ -91,6 +91,7 @@ async def transform_query_node(state: RAGState) -> dict[str, Any]:
         new_queries = [query]
 
     all_queries = [query] + new_queries
+    logger.info("transform_completed", extra={"original": query, "new_queries": new_queries, "strategy": strategy})
 
     return {
         "rewritten_queries": all_queries,
