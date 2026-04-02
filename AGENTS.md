@@ -99,6 +99,22 @@ uv run pytest --cov=app tests/
 *   Use SQLAlchemy 2.0 style async operations (e.g., `AsyncSession`, `select()`, `execute()`).
 *   Database migrations are managed by Alembic. Any changes to SQLAlchemy models in `app/models/` must be followed by generating an alembic migration.
 
+#### BM25 Statistical Models
+The BM25 sparse retrieval system uses three interrelated tables:
+
+*   **`bm25_vocab`**: Vocabulary table storing document frequency (DF) for each term.
+    *   `term`: Unique term string (indexed)
+    *   `doc_freq`: Number of documents containing this term
+*   **`bm25_doc_stats`**: Per-document statistics.
+    *   `document_id`: Foreign key to documents table
+    *   `term_count`: Total number of tokens in the document
+*   **`bm25_term_freq`**: Per-document term frequencies for idempotent updates.
+    *   `document_id`: Foreign key to documents table
+    *   `term`: The term string
+    *   `freq`: Frequency of this term in the document
+
+**Important**: When updating document statistics, the system tracks which terms belong to which document to ensure idempotent operations. Deleting a document correctly decrements `doc_freq` for all its terms.
+
 ### LLM & RAG Integration (Langchain)
 *   Encapsulate Langchain operations to prevent bleeding into the routing layer.
 *   Vector search uses Milvus (`pymilvus`). Ensure that queries are batched when appropriate for efficiency.

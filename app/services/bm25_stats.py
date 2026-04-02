@@ -3,33 +3,37 @@
 管理BM25所需的统计信息:
 - 词汇表 (bm25_vocab)
 - 文档统计 (bm25_doc_stats)
+- 文档词频 (bm25_term_freq)
 - 全局统计 (总文档数、平均长度)
 """
 
 from __future__ import annotations
 
+import uuid
 from collections import Counter
-from dataclasses import dataclass
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.bm25 import BM25DocStats, BM25TermFreq, BM25Vocab
 from app.services.bm25_tokenizer import tokenize
 
 
-@dataclass(slots=True)
 class BM25Stats:
     """BM25全局统计信息."""
 
-    total_docs: int
-    avg_doc_length: float
+    __slots__ = ("total_docs", "avg_doc_length")
+
+    def __init__(self, total_docs: int, avg_doc_length: float) -> None:
+        self.total_docs = total_docs
+        self.avg_doc_length = avg_doc_length
 
 
 class BM25StatsManager:
     """BM25统计信息管理器."""
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
     async def get_total_docs(self, exhibit_id: str | None = None) -> int:
@@ -45,9 +49,7 @@ class BM25StatsManager:
 
         stmt = select(func.count(Document.id)).where(Document.level == 2)
         if exhibit_id is not None:
-            from uuid import UUID
-
-            stmt = stmt.where(Document.exhibit_id == UUID(exhibit_id))
+            stmt = stmt.where(Document.exhibit_id == uuid.UUID(exhibit_id))
 
         result = await self.db.execute(stmt)
         return result.scalar() or 0
@@ -92,21 +94,10 @@ class BM25StatsManager:
         Returns:
             文档频率
         """
-        from sqlalchemy import text
-
-        params: dict[str, str] = {"term": term}
-
-        stmt = text(
-            """
-            SELECT COALESCE(SUM(v.doc_freq), 0) as freq
-            FROM bm25_vocab v
-            WHERE v.term = :term
-            """
-        )
-
-        result = await self.db.execute(stmt, params)
-        row = result.mappings().first()
-        return int(row["freq"]) if row else 0
+        stmt = select(BM25Vocab.doc_freq).where(BM25Vocab.term == term)
+        result = await self.db.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row if row is not None else 0
 
     async def get_doc_freqs(self, terms: list[str], exhibit_id: str | None = None) -> dict[str, int]:
         """批量获取文档频率.
@@ -121,21 +112,10 @@ class BM25StatsManager:
         if not terms:
             return {}
 
-        from sqlalchemy import text
-
-        params: dict[str, list[str]] = {"terms": terms}
-
-        stmt = text(
-            """
-            SELECT v.term, v.doc_freq
-            FROM bm25_vocab v
-            WHERE v.term = ANY(:terms)
-            """
-        )
-
-        result = await self.db.execute(stmt, params)
-        rows = result.mappings().all()
-        return {str(row["term"]): int(row["doc_freq"]) for row in rows}
+        stmt = select(BM25Vocab.term, BM25Vocab.doc_freq).where(BM25Vocab.term.in_(terms))
+        result = await self.db.execute(stmt)
+        rows = result.all()
+        return {row[0]: row[1] for row in rows}
 
     async def get_doc_length(self, document_id: str) -> int:
         """获取文档长度.
@@ -146,33 +126,84 @@ class BM25StatsManager:
         Returns:
             文档长度（token数）
         """
-        from sqlalchemy import text
+        stmt = select(BM25DocStats.term_count).where(BM25DocStats.document_id == uuid.UUID(document_id))
+        result = await self.db.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row if row is not None else 0
 
-        stmt = text(
-            "SELECT COALESCE(term_count, 0) as length FROM bm25_doc_stats WHERE document_id = CAST(:doc_id AS uuid)"
-        )
-        result = await self.db.execute(stmt, {"doc_id": document_id})
-        row = result.mappings().first()
-        return int(row["length"]) if row else 0
+    async def _get_existing_terms_for_doc(self, document_id: uuid.UUID) -> set[str]:
+        """获取文档已有的词项集合.
+
+        Args:
+            document_id: 文档ID
+
+        Returns:
+            词项集合
+        """
+        stmt = select(BM25TermFreq.term).where(BM25TermFreq.document_id == document_id)
+        result = await self.db.execute(stmt)
+        rows = result.all()
+        return {row[0] for row in rows}
+
+    async def _update_vocab_doc_freq(self, term: str, delta: int) -> None:
+        """更新词汇表中的文档频率.
+
+        Args:
+            term: 词项
+            delta: 变化量（正数递增，负数递减）
+        """
+        if delta > 0:
+            insert_stmt = pg_insert(BM25Vocab).values(term=term, doc_freq=delta)
+            insert_stmt = insert_stmt.on_conflict_do_update(
+                index_elements=["term"],
+                set_={"doc_freq": BM25Vocab.doc_freq + delta, "updated_at": func.now()},
+            )
+            await self.db.execute(insert_stmt)
+        else:
+            select_stmt = select(BM25Vocab).where(BM25Vocab.term == term).with_for_update()
+            result = await self.db.execute(select_stmt)
+            vocab = result.scalar_one_or_none()
+            if vocab:
+                new_freq = vocab.doc_freq + delta
+                if new_freq <= 0:
+                    await self.db.execute(delete(BM25Vocab).where(BM25Vocab.term == term))
+                else:
+                    vocab.doc_freq = new_freq
 
     async def update_document_stats(self, document_id: str, content: str) -> None:
-        """更新文档统计信息.
+        """更新文档统计信息（幂等操作）.
 
         Args:
             document_id: 文档ID
             content: 文档内容
         """
-        from uuid import UUID
-
+        doc_uuid = uuid.UUID(document_id)
         tokens = tokenize(content)
         term_count = len(tokens)
-        term_freq = Counter(tokens)
+        new_term_freq = Counter(tokens)
+        new_terms = set(new_term_freq.keys())
 
-        # 更新文档长度统计
-        from app.models.bm25 import BM25DocStats
+        existing_terms = await self._get_existing_terms_for_doc(doc_uuid)
+
+        terms_to_add = new_terms - existing_terms
+        terms_to_remove = existing_terms - new_terms
+
+        for term in terms_to_remove:
+            await self._update_vocab_doc_freq(term, -1)
+
+        for term in terms_to_add:
+            await self._update_vocab_doc_freq(term, 1)
+
+        await self.db.execute(delete(BM25TermFreq).where(BM25TermFreq.document_id == doc_uuid))
+
+        if new_term_freq:
+            term_freq_records = [
+                BM25TermFreq(document_id=doc_uuid, term=term, freq=freq) for term, freq in new_term_freq.items()
+            ]
+            self.db.add_all(term_freq_records)
 
         stmt = pg_insert(BM25DocStats).values(
-            document_id=UUID(document_id),
+            document_id=doc_uuid,
             term_count=term_count,
         )
         stmt = stmt.on_conflict_do_update(
@@ -181,31 +212,22 @@ class BM25StatsManager:
         )
         await self.db.execute(stmt)
 
-        # 更新词汇表和词频
-        from app.models.bm25 import BM25Vocab
-
-        for term, _freq in term_freq.items():
-            # 增加词汇表中的文档频率
-            vocab_stmt = pg_insert(BM25Vocab).values(term=term, doc_freq=1)
-            vocab_stmt = vocab_stmt.on_conflict_do_update(
-                index_elements=["term"],
-                set_={"doc_freq": BM25Vocab.doc_freq + 1, "updated_at": func.now()},
-            )
-            await self.db.execute(vocab_stmt)
-
     async def delete_document_stats(self, document_id: str) -> None:
-        """删除文档统计信息.
+        """删除文档统计信息并递减doc_freq.
 
         Args:
             document_id: 文档ID
         """
-        from uuid import UUID
+        doc_uuid = uuid.UUID(document_id)
 
-        from app.models.bm25 import BM25DocStats
+        existing_terms = await self._get_existing_terms_for_doc(doc_uuid)
 
-        # 删除文档统计
-        stmt = delete(BM25DocStats).where(BM25DocStats.document_id == UUID(document_id))
-        await self.db.execute(stmt)
+        for term in existing_terms:
+            await self._update_vocab_doc_freq(term, -1)
+
+        await self.db.execute(delete(BM25TermFreq).where(BM25TermFreq.document_id == doc_uuid))
+
+        await self.db.execute(delete(BM25DocStats).where(BM25DocStats.document_id == doc_uuid))
 
     async def get_stats(self, exhibit_id: str | None = None) -> BM25Stats:
         """获取全局统计信息.
@@ -243,9 +265,7 @@ class BM25StatsManager:
         if not query_terms:
             return []
 
-        # 构建查询条件: 至少包含一个查询词
-        # 使用简单的OR匹配来快速筛选
-        term_patterns = [f"%{term}%" for term in query_terms[:10]]  # 限制词数避免过慢
+        term_patterns = [f"%{term}%" for term in query_terms[:10]]
 
         exhibit_filter = ""
         params: dict[str, str | int | list[str]] = {"top_k": top_k, "patterns": term_patterns}
@@ -254,7 +274,6 @@ class BM25StatsManager:
             exhibit_filter = "AND exhibit_id = CAST(:exhibit_id AS uuid)"
             params["exhibit_id"] = exhibit_id
 
-        # 使用LIKE进行快速筛选（PostgreSQL会使用索引）
         conditions = " OR ".join([f"content ILIKE :pattern_{i}" for i in range(len(term_patterns))])
         for i, pattern in enumerate(term_patterns):
             params[f"pattern_{i}"] = pattern

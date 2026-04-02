@@ -3,6 +3,7 @@
 存储BM25算法所需的统计信息:
 - bm25_vocab: 词汇表和文档频率
 - bm25_doc_stats: 文档长度统计
+- bm25_term_freq: 文档词频统计
 """
 
 from __future__ import annotations
@@ -62,6 +63,33 @@ class BM25DocStats(Base):
         return f"<BM25DocStats(document_id='{self.document_id}', term_count={self.term_count})>"
 
 
-# 兼容旧代码的别名
+class BM25TermFreq(Base):
+    """BM25文档词频.
+
+    存储每个文档中每个词的出现频率，用于支持幂等更新。
+    """
+
+    __tablename__ = "bm25_term_freq"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    term: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    freq: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    def __repr__(self) -> str:
+        return f"<BM25TermFreq(document_id='{self.document_id}', term='{self.term}', freq={self.freq})>"
+
+
 Vocab = BM25Vocab
 DocStats = BM25DocStats
+TermFreq = BM25TermFreq
